@@ -28,6 +28,7 @@ import { settings } from './settings';
 import { DebugPanel } from './ui/DebugPanel';
 import { Hud } from './ui/Hud';
 import { MatchSetup } from './ui/MatchSetup';
+import { MotionPanel } from './ui/MotionPanel';
 import { ObserveControls } from './ui/ObserveControls';
 import { OnlineMatchSetup, type OnlineMatchStart } from './ui/OnlineMatchSetup';
 import { PlayerPicker } from './ui/PlayerPicker';
@@ -90,6 +91,11 @@ async function main(): Promise<void> {
   ui.appendChild(hud.element);
   ui.appendChild(scoreboard.element);
   ui.appendChild(observe.element);
+
+  // 카메라 동작 인식 — 클릭·터치·키보드 옆에 하나 더 있는 입력이다.
+  // 켜지 않으면 아무것도 내려받지 않는다. refresh는 아래에서 정의되므로 감싸서 넘긴다.
+  const motion = new MotionPanel(game, () => refresh());
+  ui.appendChild(motion.element);
 
   /** 연습 투구 중이면 그 세션. 정식 경기·대전 중에는 null */
   let practice: PracticeSession | null = null;
@@ -341,7 +347,8 @@ async function main(): Promise<void> {
     const machine = game.machine;
     hud.setFrame(machine.currentFrame, machine.ballInFrame);
     hud.setPosition(game.currentBoard);
-    hud.setPower(game.input.state.power, game.input.state.active);
+    // 드래그 중이면 드래그, 아니면 동작 인식으로 맞춘 힘 (Game.aimState)
+    hud.setPower(game.aimState.power, game.aimState.active);
     scoreboard.renderMatch(game.match);
     syncHomeButton();
 
@@ -358,7 +365,7 @@ async function main(): Promise<void> {
       );
     } else if (machine.phase === 'aiming') {
       const who = game.match.isMultiplayer ? `${game.match.active.name}, ` : '';
-      hud.setHint(`${who}아래로 끌어당겼다가 놓으면 공이 굴러가요`);
+      hud.setHint(`${who}${motion.hint ?? '아래로 끌어당겼다가 놓으면 공이 굴러가요'}`);
     } else {
       hud.setHint('공이 굴러가는 중…');
     }

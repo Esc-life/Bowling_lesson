@@ -94,7 +94,8 @@ body {
 #ui label,
 #ui .panel,
 #ui .scoreboard,
-#ui .observe {
+#ui .observe,
+#ui .motion-panel {
   pointer-events: auto;
 }
 
@@ -555,6 +556,215 @@ button:disabled {
   width: 18px;
   height: 18px;
   accent-color: var(--ball-blue);
+}
+
+/* ---------------------------------------------------------------- 동작 인식 (카메라) */
+
+/* 왼쪽 위 소리 버튼 바로 아래 — 오른쪽 위는 처음부터/홈·관찰 패널이 쓴다 */
+.motion-chip {
+  position: absolute;
+  top: 128px;
+  left: 16px;
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: 999px;
+}
+
+.motion-chip.is-on {
+  border-color: var(--felt-green);
+  color: #fff;
+}
+
+/* 오른쪽 아래 — 가운데 아래(HUD 조작)·왼쪽 아래(?debug=1 패널)와 겹치지 않는다 */
+.motion-panel {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  width: min(300px, 44vw);
+  max-height: calc(100% - 200px);
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  color: var(--ink-hud);
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.1);
+  border-radius: var(--radius-sm);
+  padding: 10px 12px;
+  font-size: 13px;
+  /* 전체 화면 창(.overlay, z-index 20)보다 아래 — 레슨·메뉴가 뜨면 그 뒤로 숨는다 */
+  z-index: 5;
+}
+
+.motion-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  font-size: 14px;
+}
+
+.motion-close {
+  min-height: 32px;
+  padding: 4px 10px;
+  font-size: 13px;
+}
+
+.motion-video {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  border-radius: 10px;
+  overflow: hidden;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.motion-video video,
+.motion-video canvas {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+
+/* 학생은 거울처럼 봐야 동작을 맞춘다. canvas는 이미 거울 좌표로 그리므로 영상만 뒤집는다 */
+.motion-video video {
+  transform: scaleX(-1);
+}
+
+.motion-video-empty {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  color: var(--ink-hud-dim);
+}
+
+.motion.is-running .motion-video-empty {
+  display: none;
+}
+
+.motion-status {
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.motion-status:empty,
+.motion-readout:empty {
+  display: none;
+}
+
+.motion-status.is-warn,
+.motion-tm-classes .is-warn {
+  color: var(--lane-gold);
+}
+
+.motion-status.is-good {
+  color: #8fd19e;
+}
+
+.motion-readout {
+  color: var(--ink-hud-dim);
+  white-space: pre-line;
+  line-height: 1.4;
+}
+
+.motion-settings {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.motion-modes {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.motion-modes label,
+.motion-follow {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.motion-modes input,
+.motion-follow input {
+  width: 16px;
+  height: 16px;
+  accent-color: var(--ball-blue);
+}
+
+.motion-tm {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+
+.motion-tm-url {
+  width: 100%;
+  font: inherit;
+  font-size: 12px;
+  padding: 8px;
+  border-radius: 8px;
+  border: 2px solid rgba(255, 255, 255, 0.16);
+  background: rgba(0, 0, 0, 0.35);
+  color: var(--ink-hud);
+}
+
+.motion-tm-title {
+  font-weight: 700;
+}
+
+.motion-tm-classes ul,
+.motion-help ul {
+  margin: 4px 0;
+  padding-left: 18px;
+}
+
+.motion-help summary {
+  cursor: pointer;
+  color: var(--lane-gold);
+  font-weight: 600;
+}
+
+.motion-help p {
+  margin: 4px 0;
+  color: var(--ink-hud-dim);
+}
+
+.motion-start {
+  min-height: 44px;
+  font-weight: 700;
+}
+
+.motion-start.is-on {
+  background: rgba(255, 255, 255, 0.08);
+  color: var(--ink-hud);
+}
+
+/* 켜진 채로 접으면 영상·안내만 작게 남긴다 */
+.motion-panel.is-compact {
+  width: min(190px, 36vw);
+}
+
+.motion-panel.is-compact .motion-head,
+.motion-panel.is-compact .motion-settings,
+.motion-panel.is-compact .motion-readout {
+  display: none;
+}
+
+.motion-panel.is-compact .motion-status {
+  font-size: 12px;
+}
+
+.motion-panel.is-compact .motion-start {
+  min-height: 34px;
+  font-size: 12px;
+  padding: 4px 8px;
 }
 
 /* ---------------------------------------------------------------- 디버그 */
@@ -1914,4 +2124,32 @@ button:disabled {
   font-size: 13px;
   font-weight: 700;
   pointer-events: none;
+}
+
+/* 동작 인식 — 좁은 화면 (아래 가운데 HUD 조작 위로 올린다) */
+@media (max-width: 640px) {
+  .motion-chip {
+    top: auto;
+    bottom: 176px;
+    left: max(8px, env(safe-area-inset-left));
+    min-height: 40px;
+    padding: 6px 10px;
+    font-size: 16px;
+    background: rgba(0, 0, 0, 0.4);
+  }
+
+  .motion-chip .btn-label {
+    display: none;
+  }
+
+  .motion-panel {
+    right: max(8px, env(safe-area-inset-right));
+    bottom: 176px;
+    width: min(280px, calc(100vw - 72px));
+    max-height: calc(100% - 300px);
+  }
+
+  .motion-panel.is-compact {
+    width: 130px;
+  }
 }

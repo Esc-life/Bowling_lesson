@@ -26,7 +26,10 @@ import { SceneSetup } from '../scene/SceneSetup';
 import { Trajectory } from '../scene/Trajectory';
 import { settings } from '../settings';
 import { clamp } from '../util/random';
-import { DragInput, type ThrowInput } from './Input';
+import { DragInput, type DragState, type ThrowInput } from './Input';
+
+/** 동작 인식(카메라)이 조준 화면에 미리 보여 줄 값 */
+export type MotionAimPreview = { power: number; angle: number; spin: number; active: boolean };
 
 export type GameEvents = {
   /** 한 번의 투구 결과가 확정되었을 때 */
@@ -86,6 +89,12 @@ export class Game {
   /** 이번 투구에서 거터 소리를 이미 냈는가 (한 번만 나야 한다) */
   private gutterPlayed = false;
 
+  /**
+   * 동작 인식(카메라)으로 맞춰 둔 조준 미리보기. 드래그 중에는 드래그가 이긴다.
+   * 투구·새 조준 때마다 지운다 — 다음 투구에 이전 값이 남아 보이면 안 된다.
+   */
+  private motionPreview: MotionAimPreview | null = null;
+
   private events: GameEvents = {
     onThrowResolved: () => {},
     onReady: () => {},
@@ -127,7 +136,8 @@ export class Game {
       if (state.active) {
         this.aimGuide.show(state.startX, state.power, state.angle, state.spin);
       } else {
-        this.aimGuide.hide();
+        // 드래그가 끝났거나 서는 위치만 바뀌었다 — 동작 인식 미리보기가 있으면 그걸 다시 그린다
+        this.drawMotionPreview();
       }
       this.events.onStateChanged();
     });
@@ -224,6 +234,7 @@ export class Game {
     this.gutterPlayed = false;
     this.watcher.reset();
     this.physics.resetAccumulator();
+    this.motionPreview = null;
     this.input.reset();
     this.input.enabled = this.canAim();
     this.camera.setMode('aim');
@@ -243,6 +254,7 @@ export class Game {
     if (this.machine.phase !== 'aiming' || !this.input.enabled) return;
 
     this.input.enabled = false;
+    this.motionPreview = null;
     this._match.throwBall();
     this.watcher.reset();
     this.ballXAtHeadPin = null;
@@ -333,6 +345,76 @@ export class Game {
     this.bodies.placeBall(this.input.startX);
     this.syncMeshes();
     this.events.onStateChanged();
+  }
+
+  // -------------------------------------------------------------------------
+  // 동작 인식 (카메라) — ui/MotionPanel.ts가 부른다
+  // -------------------------------------------------------------------------
+
+  /**
+   * 지금 동작 인식으로 서는 위치를 옮기거나 던져도 되는가.
+   *
+   * 드래그와 같은 문(input.enabled)을 쓴다 — 굴러가는 중·결과 표시 중·온라인
+   * 대전에서 내 차례가 아닐 때는 이미 닫혀 있다. 드래그하는 중이면 드래그가 먼저다.
+   */
+  get canTakeMotion(): boolean {
+    return this.input.enabled && this.machine.phase === 'aiming' && !this.input.state.active;
+  }
+
+  /** HUD 파워 게이지가 읽는 조준 상태 — 드래그 중이면 드래그, 아니면 동작 인식 미리보기 */
+  get aimState(): Readonly<DragState> {
+    const drag = this.input.state;
+    const motion = this.motionPreview;
+    if (drag.active || motion === null) return drag;
+    return { active: motion.active, startX: drag.startX, power: motion.power, angle: motion.angle, spin: motion.spin };
+  }
+
+  /** 서는 위치를 월드 x(m)로 정한다 (몸이 옆으로 움직였을 때) */
+  setMotionStand(worldX: number): void {
+    if (!this.canTakeMotion) return;
+    const before = this.input.startX;
+    this.input.setStartX(worldX);
+    if (this.input.startX === before) return;
+    this.bodies.placeBall(this.input.startX);
+    this.syncMeshes();
+    this.events.onStateChanged();
+  }
+
+  /** 동작 인식으로 맞춘 조준을 레인 위에 미리 보여 준다 (null이면 지운다) */
+  showMotionPreview(preview: MotionAimPreview | null): void {
+    const prev = this.motionPreview;
+    if (preview !== null && !this.canTakeMotion) preview = null;
+    const same =
+      prev === preview ||
+      (prev !== null &&
+        preview !== null &&
+        prev.power === preview.power &&
+        prev.angle === preview.angle &&
+        prev.spin === preview.spin &&
+        prev.active === preview.active);
+    if (same) return;
+    this.motionPreview = preview;
+    if (!this.input.state.active) this.drawMotionPreview();
+    this.events.onStateChanged();
+  }
+
+  /**
+   * 동작 인식으로 던진다. 서는 위치는 지금 위치를 그대로 쓴다.
+   * @returns 실제로 던졌으면 true (조준할 수 없는 때면 false)
+   */
+  throwFromMotion(input: Omit<ThrowInput, 'startX'>): boolean {
+    if (!this.canTakeMotion) return false;
+    this.throwBall({ startX: this.input.startX, ...input });
+    return true;
+  }
+
+  private drawMotionPreview(): void {
+    const m = this.motionPreview;
+    if (m === null) {
+      this.aimGuide.hide();
+    } else {
+      this.aimGuide.show(this.input.startX, m.power, m.angle, m.spin);
+    }
   }
 
   /** 튜토리얼 드릴: 지정한 핀만 세우고 시작 위치를 정한다 */

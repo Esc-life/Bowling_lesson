@@ -11,6 +11,8 @@
  *   ?player=민준  플레이어 선택 화면을 건너뛴다 (수업 시연용)
  *   ?lesson=B3    해당 레슨을 바로 연다 (수업 딥링크)
  *   ?area=D       영역 메뉴를 해당 영역이 강조된 채로 연다
+ *   ?mode=motion  첫 화면(모드 고르기)을 건너뛰고 체험실 모드로 (체험실 PC 즐겨찾기용)
+ *                 ?frames=2 로 한 사람당 프레임 수를 정한다 (기본 3)
  *
  * ?player= 없이 ?lesson=/?area=만 들어오면 시연 모드로 열린다 — 화면은
  * 다 돌아가지만 진행률을 저장하지 않는다. 누가 보는지 모르는 채로 저장하면
@@ -25,8 +27,11 @@ import { PracticeSession } from './practice/PracticeSession';
 import { MatchMachine, soloMatch, type MatchPlayer, type MatchThrowResult } from './rules/MatchMachine';
 import type { PinNumber } from './rules/pinLayout';
 import { settings } from './settings';
+import { ExperienceSession, type ExperienceFrames } from './motion/ExperienceSession';
 import { MotionController } from './motion/MotionController';
 import { DebugPanel } from './ui/DebugPanel';
+import { ExperienceScreen } from './ui/ExperienceScreen';
+import { ModeSelect } from './ui/ModeSelect';
 import { MotionHud } from './ui/MotionHud';
 import { MotionSetup } from './ui/MotionSetup';
 import { Hud } from './ui/Hud';
@@ -99,7 +104,11 @@ async function main(): Promise<void> {
   // 그 순간에만 카메라를 본다. 마우스·터치 입력은 그대로 살아 있다.
   const motionHud = new MotionHud(() => motionSetup.show());
   const motion = new MotionController(game, {
-    onStatus: (status) => motionHud.update(status),
+    onStatus: (status) => {
+      motionHud.update(status);
+      // 다음 사람이 준비 자세로 위치를 고정하면 안내 카드를 치운다
+      if (experience !== null && status.phase === 'side') experienceScreen.hideNext();
+    },
     onReset: (reason) => hud.showBanner(reason, 2600),
   });
   const motionSetup = new MotionSetup(motion, {
@@ -132,6 +141,24 @@ async function main(): Promise<void> {
 
   /** 연습 투구 중이면 그 세션. 정식 경기·대전 중에는 null */
   let practice: PracticeSession | null = null;
+
+  /** 체험실(동작 인식 순환) 모드면 그 세션. 교실(마우스) 모드면 null */
+  let experience: ExperienceSession | null = null;
+  const experienceScreen = new ExperienceScreen({
+    onNext: () => {
+      if (experience === null) return;
+      experience.next();
+      beginVisitor('right');
+    },
+    onHand: (hand) => {
+      // 아직 한 번도 안 던졌을 때만 — 치는 도중에 레인이 뒤집히면 안 된다
+      if (experience !== null && game.machine.lastResult === null) {
+        game.setMatch(soloMatch(experience.visitorName, experience.frames, hand));
+        refresh();
+      }
+    },
+  });
+  ui.appendChild(experienceScreen.nextCard);
 
   /** 온라인 대전 중이면 방 연결과 동기화 컨트롤러. 아니면 둘 다 null */
   let onlineRoom: RoomChannel | null = null;
@@ -222,6 +249,51 @@ async function main(): Promise<void> {
     refresh();
   }
 
+  /** 체험자 한 명의 경기를 새로 세운다 */
+  function beginVisitor(hand: 'right' | 'left'): void {
+    if (experience === null) return;
+    game.setMatch(soloMatch(experience.visitorName, experience.frames, hand));
+    experienceScreen.showNext(experience);
+    refresh();
+  }
+
+  /**
+   * 체험실 모드 — 로그인 없이 한 사람이 2~3프레임 치고 다음 사람에게 넘긴다.
+   * 저장된 동작 인식 설정이 있으면 카메라·모델을 바로 켜고, 없으면 설정 화면을 띄운다.
+   */
+  function startExperience(frames: ExperienceFrames): void {
+    leaveOnlineMatch();
+    practice = null;
+    tutorial.closeAll();
+    picker.hide();
+    experience = new ExperienceSession(frames);
+    scoreboard.element.classList.remove('is-hidden');
+    beginVisitor('right');
+    void motionSetup.tryAutoStart();
+  }
+
+  /** 체험실 모드를 끝내고 카메라를 내려놓는다 */
+  function endExperience(): void {
+    if (experience === null) return;
+    experience = null;
+    experienceScreen.hideAll();
+    motion.dispose();
+    motionHud.hide();
+  }
+
+  const modeSelect = new ModeSelect((choice) => {
+    modeSelect.hide();
+    if (choice.mode === 'motion') {
+      startExperience(choice.frames);
+    } else {
+      endExperience();
+      resetSolo();
+      picker.show();
+    }
+  });
+  ui.appendChild(modeSelect.element);
+  ui.appendChild(experienceScreen.result);
+
   /** 지금 여러 명이 치는 대전이 진행 중인가 */
   function matchInProgress(): boolean {
     return practice === null && game.match.isMultiplayer && !game.match.isMatchOver;
@@ -252,6 +324,15 @@ async function main(): Promise<void> {
    * 있고, 나가고 나면 홈 맨 위에 그 사실을 한 줄로 알린다.
    */
   function openHome(): void {
+    // 체험실 모드의 '홈'은 첫 화면(모드 고르기)이다 — 레슨 메뉴는 교실용
+    if (experience !== null) {
+      endExperience();
+      resetSolo();
+      modeSelect.show();
+      refresh();
+      return;
+    }
+
     // closeAll()이 드릴 세션을 접으면서 매치를 갈아 끼우므로 먼저 본다
     const quitMatch = matchInProgress();
 
@@ -384,7 +465,9 @@ async function main(): Promise<void> {
     scoreboard.renderMatch(game.match);
     syncHomeButton();
 
-    if (practice !== null) {
+    if (experience !== null && machine.phase === 'aiming' && !game.match.isMatchOver) {
+      hud.setHint(`${experience.visitorName} · 준비 → 백스윙 → 팔로스루 순서로 던져요`);
+    } else if (practice !== null) {
       hud.setHint(`연습 중이에요. ${practice.throws}번 던졌어요`);
     } else if (game.match.isMatchOver) {
       // 다인전이면 이긴 사람 점수를 말한다. 마지막에 던진 사람 점수를
@@ -437,6 +520,21 @@ async function main(): Promise<void> {
 
       refresh();
       if (suppressBanner) return;
+
+      if (experience !== null) {
+        experienceScreen.hideNext();
+        if (result.matchOver) {
+          // 마지막 공의 "스트라이크!" 같은 배너를 잠깐 보여 준 뒤 결과 화면으로
+          const session = experience;
+          const score = game.match.ranking[0]?.total ?? 0;
+          const rank = session.record(score);
+          if (result.message !== null) hud.showBanner(result.message);
+          window.setTimeout(() => {
+            if (experience === session) experienceScreen.showResult(session, score, rank);
+          }, 2200);
+          return;
+        }
+      }
 
       if (result.matchOver) {
         const rank = game.match.ranking;
@@ -541,7 +639,9 @@ async function main(): Promise<void> {
       tutorial.openMenu(isAreaId(area) ? area : undefined);
     }
   } else if (resolved === null) {
-    picker.show();
+    // 첫 화면: 동작 인식(체험실)이냐 마우스(교실)냐
+    if (params.get('mode') === 'motion') startExperience(params.get('frames') === '2' ? 2 : 3);
+    else modeSelect.show();
   } else {
     onPlayerReady();
   }

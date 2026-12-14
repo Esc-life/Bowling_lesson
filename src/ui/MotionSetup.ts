@@ -69,6 +69,29 @@ export class MotionSetup {
     this.element.hidden = true;
   }
 
+  /**
+   * 저장된 설정으로 바로 시작한다 (체험실 모드 진입).
+   *
+   * 체험실 PC는 한 번 맞춰 두면 매번 같은 카메라·모델이다. 링크가 저장돼
+   * 있으면 설정 화면 없이 카메라를 켜고 모델을 불러와 시작한다. 이미 돌고
+   * 있으면 그대로 둔다. 실패하면(링크 없음, 카메라 안 켜짐 등) 설정 화면을
+   * 띄우고 false.
+   */
+  async tryAutoStart(): Promise<boolean> {
+    if (this.controller.isRunning) return true;
+    this.config = loadMotionConfig();
+    if (this.config.frontModelUrl === '' || this.config.sideModelUrl === '') {
+      this.show();
+      return false;
+    }
+    this.show();
+    await this.run('저장된 설정으로 카메라를 켜고 모델을 불러오는 중…', () => this.load());
+    if (this.error !== '' || !this.controller.hasClassifiers) return false;
+    this.controller.start();
+    this.callbacks.onStarted();
+    return true;
+  }
+
   private render(): void {
     const c = this.config;
     const camOptions = (selected: string): string =>

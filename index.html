@@ -23,6 +23,21 @@
       <div id="ui"></div>
       <div id="loading">불러오는 중…</div>
     </div>
+    <script>
+      // JS 번들(수 MB)을 받기 전에 저장된 테마의 정지 이미지를 먼저 깐다.
+      // 배경 영상은 Backdrop.ts가 그 위에 얹는다.
+      (function () {
+        var theme = '01-arcade';
+        try {
+          var s = JSON.parse(localStorage.getItem('bowling3d.settings.v2') || '{}');
+          if (/^0[1-6]-[a-z]+$/.test(s.theme)) theme = s.theme;
+        } catch (e) {}
+        var o = innerHeight > innerWidth ? 'portrait' : 'landscape';
+        var url = 'backgrounds/' + o + '/posters/' + theme + '.webp';
+        document.getElementById('app').style.background =
+          '#2a1f5c url("' + url + '") 50% 46% / cover no-repeat';
+      })();
+    </script>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

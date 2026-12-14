@@ -11,7 +11,51 @@
  *  - 모바일이 자동 재생을 막으면 정지 이미지로 남고, 첫 터치 때 다시 재생한다.
  *
  * 파일은 public/backgrounds/{landscape|portrait}/{mp4|posters}/ 에 있다.
+ *
+ * 빨리 뜨게 하는 장치:
+ *  - index.html의 작은 스크립트가 JS 번들보다 먼저 저장된 테마의 정지
+ *    이미지(30~80KB)를 깐다 — 링크를 여는 순간 배경이 보인다.
+ *  - 영상은 한 번 받으면 브라우저 저장소(Cache Storage)에 넣어 두고, 다음
+ *    부터는 네트워크 없이 바로 튼다. 학교 와이파이가 느려도 두 번째부터는 즉시.
+ *  - 첫 영상이 뜬 뒤 쉬는 틈에 같은 방향의 나머지 테마 영상·정지 이미지를
+ *    미리 받아 둔다 — 배경을 바꿔도 기다리지 않는다.
  */
+
+/** 영상 파일을 바꾸면 이 이름을 올린다 — 예전 저장본은 지워진다 */
+const CACHE_NAME = 'bowling-backdrops-v2';
+
+function hasCacheStorage(): boolean {
+  return typeof caches !== 'undefined' && window.isSecureContext;
+}
+
+/** 저장소에 있으면 그대로, 없으면 받아서 저장한 뒤 돌려준다. 실패하면 null */
+async function cachedBlob(url: string): Promise<Blob | null> {
+  if (!hasCacheStorage()) return null;
+  try {
+    const cache = await caches.open(CACHE_NAME);
+    let res = await cache.match(url);
+    if (res === undefined) {
+      const net = await fetch(url);
+      if (!net.ok) return null;
+      await cache.put(url, net.clone());
+      res = net;
+    }
+    return await res.blob();
+  } catch {
+    return null;
+  }
+}
+
+async function dropOldCaches(): Promise<void> {
+  if (!hasCacheStorage()) return;
+  try {
+    for (const name of await caches.keys()) {
+      if (name.startsWith('bowling-backdrops-') && name !== CACHE_NAME) await caches.delete(name);
+    }
+  } catch {
+    // 저장소를 못 쓰는 브라우저 — 그냥 네트워크로 튼다
+  }
+}
 
 export const BACKDROP_THEMES = [
   { id: '01-arcade', name: '별빛 볼링장' },
@@ -42,6 +86,9 @@ export class Backdrop {
   private key = '';
   private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly observer: ResizeObserver;
+  private blobUrl: string | null = null;
+  private loadSeq = 0;
+  private prefetched = new Set<string>();
 
   constructor(
     private readonly host: HTMLElement,
@@ -63,7 +110,7 @@ export class Backdrop {
     this.observer = new ResizeObserver(() => this.refresh());
     this.observer.observe(host);
     document.addEventListener('visibilitychange', this.sync);
-    this.motion.addEventListener('change', this.sync);
+    this.motion.addEventListener('change', this.onMotionChange);
     // 자동 재생이 막힌 기기: 첫 터치(사용자 제스처) 때 다시 시도한다
     window.addEventListener('pointerdown', this.sync, { once: true });
     this.refresh();
@@ -91,14 +138,53 @@ export class Backdrop {
     v.poster = backdropUrl(o, 'posters', this.theme);
     if (this.motion.matches) {
       // 정지 이미지만 — src를 비워 영상을 받지도 않는다
+      this.loadSeq++;
       v.removeAttribute('src');
       v.load();
       return;
     }
-    v.src = backdropUrl(o, 'mp4', this.theme);
+    void this.loadVideo(o, this.theme);
+  }
+
+  private async loadVideo(o: Orientation, theme: BackdropThemeId): Promise<void> {
+    const seq = ++this.loadSeq;
+    const url = backdropUrl(o, 'mp4', theme);
+    const blob = await cachedBlob(url);
+    if (seq !== this.loadSeq) return; // 그새 테마·방향이 또 바뀌었다
+    const v = this.element;
+    if (this.blobUrl !== null) URL.revokeObjectURL(this.blobUrl);
+    this.blobUrl = blob === null ? null : URL.createObjectURL(blob);
+    v.src = this.blobUrl ?? url;
     v.load();
     this.sync();
+    v.addEventListener('playing', () => this.prefetchOthers(o), { once: true });
   }
+
+  /** 쉬는 틈에 같은 방향의 나머지 테마를 하나씩 미리 받아 둔다 */
+  private prefetchOthers(o: Orientation): void {
+    if (this.prefetched.has(o)) return;
+    this.prefetched.add(o);
+    const run = async (): Promise<void> => {
+      await dropOldCaches();
+      for (const t of BACKDROP_THEMES) {
+        // 정지 이미지는 배경 고르기 카드에도 쓰인다 — HTTP 캐시에 데워 둔다
+        await fetch(backdropUrl(o, 'posters', t.id)).catch(() => undefined);
+        await fetch(backdropUrl('landscape', 'posters', t.id)).catch(() => undefined);
+        if (t.id !== this.theme) await cachedBlob(backdropUrl(o, 'mp4', t.id));
+      }
+    };
+    const idle = (cb: () => void): void => {
+      if ('requestIdleCallback' in window) window.requestIdleCallback(cb, { timeout: 4000 });
+      else setTimeout(cb, 2000);
+    };
+    idle(() => void run());
+  }
+
+  /** '동작 줄이기'를 켜고 끄면 정지 이미지 ↔ 영상을 다시 고른다 */
+  private readonly onMotionChange = (): void => {
+    this.key = '';
+    this.refresh();
+  };
 
   private readonly sync = (): void => {
     const v = this.element;
@@ -110,8 +196,7 @@ export class Backdrop {
       return;
     }
     if (v.getAttribute('src') === null) {
-      this.key = '';
-      this.refresh();
+      // 영상을 받는 중(loadVideo가 아직 src를 안 넣음)이면 기다린다
       return;
     }
     if (document.hidden) v.pause();
@@ -121,8 +206,9 @@ export class Backdrop {
   dispose(): void {
     this.observer.disconnect();
     document.removeEventListener('visibilitychange', this.sync);
-    this.motion.removeEventListener('change', this.sync);
+    this.motion.removeEventListener('change', this.onMotionChange);
     window.removeEventListener('pointerdown', this.sync);
     this.element.remove();
+    if (this.blobUrl !== null) URL.revokeObjectURL(this.blobUrl);
   }
 }

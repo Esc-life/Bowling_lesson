@@ -2327,7 +2327,8 @@ button:disabled {
   object-fit: cover;
   object-position: 50% 46%;
   pointer-events: none;
-  background: var(--stage);
+  /* 투명 — 영상이 뜨기 전에는 index.html이 #app에 깐 정지 이미지가 보인다 */
+  background: transparent;
 }
 
 #loading {

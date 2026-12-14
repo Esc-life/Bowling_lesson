@@ -127,15 +127,25 @@ export class Lane {
       lip.position.set(side * HALF_WIDTH, -LANE.gutterDepth / 2, laneLength / 2);
       this.group.add(lip);
 
-      // 바깥 벽
-      const wallGeo = new THREE.PlaneGeometry(laneLength, 1.0);
+      // 바깥 벽 — 장난감 레인의 낮은 범퍼. 예전에는 1m짜리 검은 벽이라
+      // 뒤에 깔린 테마 배경을 가렸다. 낮게 깎고 파스텔로 칠해 배경이 보이게 한다.
+      const wallH = 0.3;
       const wall = new THREE.Mesh(
-        wallGeo,
-        new THREE.MeshStandardMaterial({ color: 0x2b2f36, roughness: 0.85, side: THREE.DoubleSide }),
+        new THREE.PlaneGeometry(laneLength, wallH),
+        new THREE.MeshStandardMaterial({ color: 0xc9b8ff, roughness: 0.6, side: THREE.DoubleSide }),
       );
       wall.rotation.y = side * (Math.PI / 2);
-      wall.position.set(side * OUTER_X, 0.5 - LANE.gutterDepth, laneLength / 2);
+      wall.position.set(side * OUTER_X, wallH / 2 - LANE.gutterDepth, laneLength / 2);
       this.group.add(wall);
+
+      // 범퍼 위 동글동글한 레일 (핀의 빨간 줄무늬 색)
+      const rail = new THREE.Mesh(
+        new THREE.CylinderGeometry(0.045, 0.045, laneLength, 16),
+        new THREE.MeshStandardMaterial({ color: 0xff7fa8, roughness: 0.35 }),
+      );
+      rail.rotation.x = Math.PI / 2;
+      rail.position.set(side * OUTER_X, wallH - LANE.gutterDepth, laneLength / 2);
+      this.group.add(rail);
     }
 
     // ---- 파울라인 ----
@@ -187,18 +197,35 @@ export class Lane {
     this.group.add(this.oilOverlay);
 
     // ---- 핏 (공과 핀이 떨어지는 곳) ----
-    const pitMat = new THREE.MeshStandardMaterial({ color: 0x14171c, roughness: 1 });
+    const pitMat = new THREE.MeshStandardMaterial({ color: 0x5b4a9e, roughness: 1 });
     const pitFloor = flatPlane(LANE.width + LANE.gutterWidth * 2, 2.4, pitMat);
     pitFloor.position.set(0, -1.2, LANE.pitZ + 1.2);
     this.group.add(pitFloor);
 
+    // 핏 뒷벽 — 핏 바닥만 가릴 만큼 낮게(위로는 테마 배경이 보인다)
     const backWall = new THREE.Mesh(
-      new THREE.PlaneGeometry(LANE.width + LANE.gutterWidth * 2 + 1, 2.6),
-      new THREE.MeshStandardMaterial({ color: 0x1b2028, roughness: 0.9 }),
+      new THREE.PlaneGeometry(LANE.width + LANE.gutterWidth * 2 + 1, 1.6),
+      new THREE.MeshStandardMaterial({ color: 0x8f7cdb, roughness: 0.8 }),
     );
-    backWall.position.set(0, 0.1, LANE.pitZ + 2.4);
+    backWall.position.set(0, -0.4, LANE.pitZ + 2.4);
     backWall.rotation.y = Math.PI;
     this.group.add(backWall);
+
+    // 핀덱 위 가림판(마스킹) — 실제 볼링장의 핀 세팅기 덮개를 장난감처럼.
+    // 핀의 두 줄 무늬(빨강·노랑)를 그대로 가져온다.
+    const maskW = LANE.width + LANE.gutterWidth * 2 + 0.2;
+    const mask = new THREE.Mesh(
+      new THREE.BoxGeometry(maskW, 0.42, 0.18),
+      new THREE.MeshStandardMaterial({ color: 0xff7fa8, roughness: 0.45 }),
+    );
+    mask.position.set(0, 1.05, LANE.pitZ - 0.2);
+    this.group.add(mask);
+    const stripe = new THREE.Mesh(
+      new THREE.BoxGeometry(maskW + 0.02, 0.09, 0.2),
+      new THREE.MeshStandardMaterial({ color: 0xffd257, roughness: 0.4 }),
+    );
+    stripe.position.set(0, 1.05, LANE.pitZ - 0.2);
+    this.group.add(stripe);
   }
 
   private buildDots(hand: Handedness): THREE.Group {

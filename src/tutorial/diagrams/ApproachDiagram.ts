@@ -137,9 +137,9 @@ export class ApproachDiagram {
     ctx.clearRect(0, 0, W, H);
 
     // 배경과 바닥
-    ctx.fillStyle = '#1a2027';
+    ctx.fillStyle = '#3a2a6e';
     ctx.fillRect(0, 0, W, H);
-    ctx.fillStyle = '#5c4632';
+    ctx.fillStyle = '#8f6a4a';
     ctx.fillRect(0, GROUND_Y, FOUL_X, H - GROUND_Y);
     ctx.fillStyle = '#a87d50';
     ctx.fillRect(FOUL_X, GROUND_Y, W - FOUL_X, H - GROUND_Y);
@@ -207,6 +207,6 @@ export class ApproachDiagram {
     ctx.fill();
 
     // 지금 몇 걸음인지
-    text(ctx, stepLabel(t), W / 2, 22, { size: 15, weight: '700', color: '#ffd166' });
+    text(ctx, stepLabel(t), W / 2, 22, { size: 15, weight: '700', color: '#ffd257' });
   }
 }

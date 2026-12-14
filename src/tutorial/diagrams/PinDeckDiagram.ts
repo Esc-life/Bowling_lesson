@@ -44,7 +44,7 @@ export function renderPinDeck(opts: PinDeckOptions, hand: Handedness): HTMLEleme
   ];
 
   // 핀덱 바닥
-  ctx.fillStyle = '#8a6a48';
+  ctx.fillStyle = '#6f58c2';
   ctx.beginPath();
   ctx.roundRect(10, 8, W - 20, H - 44, 12);
   ctx.fill();
@@ -94,16 +94,16 @@ export function renderPinDeck(opts: PinDeckOptions, hand: Handedness): HTMLEleme
     const [pair0, pair1] = pocketPins(hand);
 
     // 아래(투구자 쪽)에서 포켓 틈으로 들어가는 화살표
-    ctx.strokeStyle = '#ffd166';
+    ctx.strokeStyle = '#ffd257';
     ctx.lineWidth = 3.5;
     ctx.setLineDash([7, 5]);
     ctx.beginPath();
-    ctx.moveTo(sx, H - 6);
+    ctx.moveTo(sx, H - 34);
     ctx.lineTo(sx, headY + PIN.maxDiameter * S * 0.5);
     ctx.stroke();
     ctx.setLineDash([]);
 
-    ctx.fillStyle = '#ffd166';
+    ctx.fillStyle = '#ffd257';
     ctx.beginPath();
     ctx.moveTo(sx, headY + 12);
     ctx.lineTo(sx - 7, headY + 26);
@@ -114,7 +114,7 @@ export function renderPinDeck(opts: PinDeckOptions, hand: Handedness): HTMLEleme
     text(ctx, `포켓 (${pair0}번과 ${pair1}번 사이)`, sx, H - 20, {
       size: 13,
       weight: '700',
-      color: '#ffd166',
+      color: '#3a2a6e',
     });
   }
 

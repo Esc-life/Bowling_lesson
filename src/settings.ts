@@ -10,6 +10,7 @@
  */
 
 import { DIFFICULTY, type DifficultyName } from './config';
+import { isBackdropTheme, type BackdropThemeId } from './scene/Backdrop';
 
 const STORAGE_KEY = 'bowling3d.settings.v2';
 
@@ -23,6 +24,8 @@ export type Settings = {
   showTrajectory: boolean;
   /** 효과음 on/off. 공용 PC에서 여러 명이 동시에 켜 두면 시끄러울 수 있어 끌 수 있게 한다 */
   soundOn: boolean;
+  /** 움직이는 배경 테마 */
+  theme: BackdropThemeId;
 };
 
 const DEFAULTS: Settings = {
@@ -31,6 +34,7 @@ const DEFAULTS: Settings = {
   showOilZone: false,
   showTrajectory: false,
   soundOn: true,
+  theme: '01-arcade',
 };
 
 function isDifficulty(v: unknown): v is DifficultyName {
@@ -46,6 +50,7 @@ function sanitize(raw: unknown): Settings {
     showOilZone: o['showOilZone'] === true,
     showTrajectory: o['showTrajectory'] === true,
     soundOn: o['soundOn'] !== false,
+    theme: isBackdropTheme(o['theme']) ? o['theme'] : DEFAULTS.theme,
   };
 }
 

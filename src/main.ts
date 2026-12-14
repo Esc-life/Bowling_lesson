@@ -29,9 +29,11 @@ import type { PinNumber } from './rules/pinLayout';
 import { settings } from './settings';
 import { ExperienceSession, type ExperienceFrames } from './motion/ExperienceSession';
 import { MotionController } from './motion/MotionController';
+import { Backdrop } from './scene/Backdrop';
 import { DebugPanel } from './ui/DebugPanel';
 import { ExperienceScreen } from './ui/ExperienceScreen';
 import { ModeSelect } from './ui/ModeSelect';
+import { ThemePicker } from './ui/ThemePicker';
 import { MotionHud } from './ui/MotionHud';
 import { MotionSetup } from './ui/MotionSetup';
 import { Hud } from './ui/Hud';
@@ -63,6 +65,10 @@ async function main(): Promise<void> {
 
   loading.classList.remove('is-hidden');
   loading.textContent = '볼링장을 만드는 중…';
+
+  // 움직이는 테마 배경 — 3D 엔진보다 먼저 깔아 로딩 화면부터 보이게 한다
+  const backdrop = new Backdrop(must('app'), settings.value.theme);
+  settings.subscribe((s) => backdrop.setTheme(s.theme));
 
   // ?player=이름 으로 선택 화면을 건너뛴다 (수업 시연용).
   // 게임보다 먼저 골라야 튜토리얼이 그 사람의 진도로 열린다.
@@ -129,6 +135,17 @@ async function main(): Promise<void> {
   });
   ui.appendChild(motionHud.element);
   ui.appendChild(motionSetup.element);
+
+  const themePicker = new ThemePicker();
+  ui.appendChild(themePicker.element);
+  const themeBtn = document.createElement('button');
+  themeBtn.type = 'button';
+  themeBtn.className = 'round-btn theme-btn';
+  themeBtn.setAttribute('aria-label', '배경 고르기');
+  themeBtn.title = '배경 고르기';
+  themeBtn.textContent = '🎨';
+  themeBtn.addEventListener('click', () => themePicker.show());
+  ui.appendChild(themeBtn);
 
   const motionBtn = document.createElement('button');
   motionBtn.type = 'button';

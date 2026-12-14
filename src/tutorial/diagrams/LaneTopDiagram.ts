@@ -48,11 +48,11 @@ export function renderLaneTop(opts: LaneTopOptions, hand: Handedness): HTMLEleme
   const foulY = toY(0);
 
   // 어프로치 (파울선 아래)
-  ctx.fillStyle = '#5c4632';
+  ctx.fillStyle = '#8f6a4a';
   ctx.fillRect(laneLeft - GUTTER_PX, foulY, LANE_W_PX + GUTTER_PX * 2, H - BOTTOM_PAD - foulY + 8);
 
   // 거터
-  ctx.fillStyle = '#23272e';
+  ctx.fillStyle = '#5b4a9e';
   ctx.fillRect(laneLeft - GUTTER_PX, TOP_PAD, GUTTER_PX, foulY - TOP_PAD);
   ctx.fillRect(laneLeft + LANE_W_PX, TOP_PAD, GUTTER_PX, foulY - TOP_PAD);
 

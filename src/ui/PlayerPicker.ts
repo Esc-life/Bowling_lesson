@@ -9,6 +9,7 @@
  * 초기화가 같은 방식이라 패턴을 맞췄다.
  */
 
+import { handleModalNav, modalBar, modalNav } from './ModalNav';
 import { loginStudent, loginTeacher, mergeProgress } from '../net/PlayerSync';
 import { checkName, players } from '../players/PlayerStore';
 import type { Player } from '../players/types';
@@ -142,6 +143,7 @@ export class PlayerPicker {
 
     return `
       <div class="panel">
+        ${this.navBar()}
         <h1>누가 볼링을 칠까요?</h1>
         <ul class="player-list">${rows}</ul>
         <button type="button" class="primary-btn" data-new="1">+ 새로 로그인하기</button>
@@ -154,6 +156,7 @@ export class PlayerPicker {
     const studentOn = this.entryMode === 'student';
     return `
       <form class="panel" novalidate>
+        ${this.navBar()}
         <h1>${first ? '볼링을 시작해요' : '로그인'}</h1>
 
         <div class="entry-tabs" role="tablist">
@@ -209,7 +212,16 @@ export class PlayerPicker {
     `;
   }
 
+  /**
+   * 첫 화면 등 다른 창에서 왔으면 위쪽에 ← 뒤로 바. ✕는 없다 — 학생을
+   * 고르지 않고 닫으면 기록을 남길 사람이 없는 채로 게임이 열린다.
+   */
+  private navBar(): string {
+    return modalNav.canGoBack(this) ? modalBar({ back: true, close: false }) : '';
+  }
+
   private handleClick(e: Event): void {
+    if (handleModalNav(e, this)) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>(
       '[data-pick],[data-new],[data-delete],[data-delete-yes],[data-delete-no],[data-cancel],[data-hand],[data-mode],[data-unlock-cancel],[data-toggle-visibility]',
     );

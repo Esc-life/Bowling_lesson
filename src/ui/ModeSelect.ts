@@ -7,6 +7,7 @@
  */
 
 import type { ExperienceFrames } from '../motion/ExperienceSession';
+import { handleModalNav, modalBar, modalNav } from './ModalNav';
 
 const FRAMES_KEY = 'bowling3d.experience.frames';
 
@@ -47,6 +48,10 @@ export class ModeSelect {
          data-frames="${n}" aria-pressed="${this.frames === n}">${n}프레임</button>`;
     this.element.innerHTML = `
       <div class="panel">
+        ${
+          // 처음 켰을 때는 고르기 전엔 나갈 곳이 없다. 창 목록에서 다시 열었을 때만 바가 붙는다
+          modalNav.canGoBack(this) ? modalBar({ back: true, close: true }) : ''
+        }
         <h1>어떻게 볼링을 칠까요?</h1>
         <div class="play-buttons">
           <button type="button" class="play-btn" data-mode="motion">
@@ -68,6 +73,7 @@ export class ModeSelect {
   }
 
   private handleClick(e: Event): void {
+    if (handleModalNav(e, this)) return;
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-mode],[data-frames]');
     if (el === null) return;
     const d = el.dataset;

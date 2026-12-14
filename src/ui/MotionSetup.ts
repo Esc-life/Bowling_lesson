@@ -10,6 +10,7 @@
  * 모델이 아직 없으면 "키보드로 시험하기"로 흐름만 먼저 볼 수 있다.
  */
 
+import { modalBar, modalNav } from './ModalNav';
 import { listCameras, type CameraInfo } from '../motion/CameraFeed';
 import { describeError, type MotionController } from '../motion/MotionController';
 import {
@@ -124,6 +125,7 @@ export class MotionSetup {
 
     this.element.innerHTML = `
       <div class="panel motion-panel">
+        ${modalBar({ back: modalNav.canGoBack(this), close: !this.busy })}
         <h1>📷 동작 인식</h1>
         <p class="lead">정면 카메라로 서는 곳과 준비 자세를, 측면 카메라로 백스윙·팔로스루를 봐요.
           세 동작을 순서대로 모두 해야 공이 굴러가요. (회전 없이 직구만)</p>
@@ -134,7 +136,7 @@ export class MotionSetup {
             <label>정면 (큰 화면 쪽)<select data-field="frontDeviceId"${dis}>${camOptions(c.frontDeviceId)}</select></label>
             <label>측면 (학생 옆)<select data-field="sideDeviceId"${dis}>${camOptions(c.sideDeviceId)}</select></label>
           </div>
-          <button type="button" class="text-btn" data-act="find-cams"${dis}>카메라 찾기</button>
+          <button type="button" class="chip-btn" data-act="find-cams"${dis}>🔍 카메라 찾기</button>
           <div class="motion-preview">
             <div class="motion-cam" data-preview="front"><span>정면</span></div>
             <div class="motion-cam" data-preview="side"><span>측면</span></div>
@@ -163,8 +165,8 @@ export class MotionSetup {
             옮겨 가고, 가운데로 돌아오면 멈춰요. 바닥에 던지는 자리를 표시하고, 버튼을 누른 뒤
             5초 안에 그 자리에 서세요.</p>
           <div class="row-buttons">
-            <button type="button" class="text-btn" data-act="calib-home"${ready ? '' : ' disabled'}>가운데 재기</button>
-            <button type="button" class="text-btn" data-act="calib-clear"${dis}>지우기</button>
+            <button type="button" class="chip-btn" data-act="calib-home"${ready ? '' : ' disabled'}>📏 가운데 재기</button>
+            <button type="button" class="chip-btn" data-act="calib-clear"${dis}>지우기</button>
           </div>
           <p class="motion-calib">${this.countdown !== null ? `<b>${this.countdown}</b>초 뒤에 재요…` : esc(calibText)}</p>
         </section>
@@ -172,13 +174,21 @@ export class MotionSetup {
         <p class="motion-status" role="status">${esc(this.status)}</p>
         <p class="form-error" role="alert">${esc(this.error)}</p>
 
-        <div class="row-buttons">
-          <button type="button" class="primary-btn" data-act="start"${ready && !running ? '' : ' disabled'}>동작 인식 시작</button>
-          <button type="button" class="text-btn" data-act="sim"${dis}>모델 없이 키보드로 시험하기</button>
-          ${running ? `<button type="button" class="text-btn" data-act="stop"${dis}>동작 인식 끄기</button>` : ''}
-          <button type="button" class="text-btn" data-act="close"${dis}>닫기</button>
+        <div class="modal-foot">
+          <p class="modal-foot-hint">${
+            running
+              ? '동작 인식이 켜져 있어요'
+              : ready
+                ? '준비됐어요! 시작을 누르세요'
+                : '먼저 2번에서 모델을 불러오세요 — 모델이 없으면 키보드로 시험할 수 있어요'
+          }</p>
+          <div class="row-buttons">
+            <button type="button" class="primary-btn" data-act="start"${ready && !running ? '' : ' disabled'}>▶ 동작 인식 시작</button>
+            <button type="button" class="chip-btn" data-act="sim"${dis}>⌨️ 키보드로 시험하기</button>
+            ${running ? `<button type="button" class="chip-btn chip-btn--danger" data-act="stop"${dis}>■ 동작 인식 끄기</button>` : ''}
+          </div>
+          <p class="motion-help">키보드 시험: <b>1</b> 준비 · <b>2</b> 백스윙(오래 누를수록 세게) · <b>3</b> 팔로스루 — 각각 누르고 있기</p>
         </div>
-        <p class="motion-help">키보드 시험: <b>1</b> 준비 · <b>2</b> 백스윙(오래 누를수록 세게) · <b>3</b> 팔로스루 — 각각 누르고 있기</p>
       </div>
     `;
 
@@ -223,6 +233,15 @@ export class MotionSetup {
   }
 
   private async handleClick(e: Event): Promise<void> {
+    const nav = (e.target as HTMLElement).closest<HTMLElement>('[data-nav]');
+    if (nav !== null && !this.busy) {
+      // 닫을 때 HUD에 카메라 영상을 돌려주는 일은 main(onClose)이 한다
+      const back = nav.dataset['nav'] === 'back' && modalNav.canGoBack(this);
+      this.callbacks.onClose();
+      if (back) modalNav.back(this);
+      else modalNav.forget(this);
+      return;
+    }
     const el = (e.target as HTMLElement).closest<HTMLElement>('[data-act]');
     if (el === null || this.busy) return;
     this.error = '';

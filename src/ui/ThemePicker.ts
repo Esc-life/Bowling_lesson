@@ -5,6 +5,7 @@
 
 import { BACKDROP_THEMES, backdropUrl } from '../scene/Backdrop';
 import { settings } from '../settings';
+import { handleModalNav, modalBar, modalNav } from './ModalNav';
 
 export class ThemePicker {
   readonly element: HTMLElement;
@@ -14,6 +15,7 @@ export class ThemePicker {
     this.element.className = 'overlay theme-picker';
     this.element.hidden = true;
     this.element.addEventListener('click', (e) => {
+      if (handleModalNav(e, this)) return;
       const target = e.target as HTMLElement;
       const card = target.closest<HTMLElement>('.theme-card[data-theme]');
       if (card !== null) {
@@ -23,7 +25,7 @@ export class ThemePicker {
         return;
       }
       // 바깥(어두운 막)이나 닫기 버튼
-      if (target === this.element || target.closest('[data-close]') !== null) this.hide();
+      if (target === this.element || target.closest('[data-close]') !== null) modalNav.close(this);
     });
   }
 
@@ -48,7 +50,8 @@ export class ThemePicker {
     ).join('');
     this.element.innerHTML = `
       <div class="panel theme-panel">
-        <h1>배경 고르기</h1>
+        ${modalBar({ back: modalNav.canGoBack(this), close: true })}
+        <h1>🎨 배경 고르기</h1>
         <div class="theme-grid">${cards}</div>
         <button type="button" class="primary-btn" data-close="1">다 골랐어요</button>
       </div>

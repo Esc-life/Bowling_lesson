@@ -33,6 +33,8 @@ import { Backdrop } from './scene/Backdrop';
 import { DebugPanel } from './ui/DebugPanel';
 import { ExperienceScreen } from './ui/ExperienceScreen';
 import { ModeSelect } from './ui/ModeSelect';
+import { modalNav } from './ui/ModalNav';
+import { WindowMenu, type WindowMenuItem } from './ui/WindowMenu';
 import { ThemePicker } from './ui/ThemePicker';
 import { MotionHud } from './ui/MotionHud';
 import { MotionSetup } from './ui/MotionSetup';
@@ -108,7 +110,7 @@ async function main(): Promise<void> {
   // ---- 동작 인식 (웹캠 2대 + Teachable Machine) ----
   // 어느 모드에서든 겹쳐 돈다. 던져도 되는 순간은 게임이 정하고, 컨트롤러는
   // 그 순간에만 카메라를 본다. 마우스·터치 입력은 그대로 살아 있다.
-  const motionHud = new MotionHud(() => motionSetup.show());
+  const motionHud = new MotionHud(() => modalNav.open(motionSetup));
   const motion = new MotionController(game, {
     onStatus: (status) => {
       motionHud.update(status);
@@ -120,6 +122,7 @@ async function main(): Promise<void> {
   const motionSetup = new MotionSetup(motion, {
     onStarted: () => {
       motionSetup.hide();
+      modalNav.forget(motionSetup);
       motionHud.attachFeeds(motion.feeds);
       motionHud.show();
       refresh();
@@ -138,23 +141,45 @@ async function main(): Promise<void> {
 
   const themePicker = new ThemePicker();
   ui.appendChild(themePicker.element);
-  const themeBtn = document.createElement('button');
-  themeBtn.type = 'button';
-  themeBtn.className = 'round-btn theme-btn';
-  themeBtn.setAttribute('aria-label', '배경 고르기');
-  themeBtn.title = '배경 고르기';
-  themeBtn.textContent = '🎨';
-  themeBtn.addEventListener('click', () => themePicker.show());
-  ui.appendChild(themeBtn);
-
-  const motionBtn = document.createElement('button');
-  motionBtn.type = 'button';
-  motionBtn.className = 'round-btn motion-btn';
-  motionBtn.setAttribute('aria-label', '동작 인식 설정');
-  motionBtn.title = '동작 인식 (카메라)';
-  motionBtn.textContent = '📷';
-  motionBtn.addEventListener('click', () => motionSetup.show());
-  ui.appendChild(motionBtn);
+  // 창 목록(☰) — 첫 화면·배경·동작 인식 설정 같은 창을 한곳에서 연다.
+  // 여기서 연 창은 "← 뒤로"로 이 목록에 돌아온다.
+  const windowMenu = new WindowMenu(
+    () => {
+      const items: WindowMenuItem[] = [
+        { id: 'start', icon: '🏠', name: '첫 화면', desc: '동작 인식(체험실)과 마우스(교실) 중에서 다시 골라요' },
+      ];
+      if (experience === null) {
+        items.push(
+          { id: 'home', icon: '📚', name: '배우기·연습 메뉴', desc: '레슨, 퀴즈, 자유 연습, 대전' },
+          { id: 'player', icon: '🙋', name: '다른 학생으로 바꾸기', desc: '로그인한 학생을 바꿔요' },
+        );
+      }
+      items.push(
+        { id: 'theme', icon: '🎨', name: '배경 고르기', desc: '볼링장 뒤 움직이는 배경을 바꿔요' },
+        { id: 'motion', icon: '📷', name: '동작 인식 설정', desc: '카메라 2대와 Teachable Machine 모델 (선생님용)' },
+      );
+      return items;
+    },
+    (id) => {
+      if (id === 'start') modalNav.open(modeSelect, true);
+      else if (id === 'theme') modalNav.open(themePicker, true);
+      else if (id === 'motion') modalNav.open(motionSetup, true);
+      else if (id === 'player') modalNav.open(picker, true);
+      else if (id === 'home') {
+        modalNav.close(windowMenu);
+        openHome();
+      }
+    },
+  );
+  ui.appendChild(windowMenu.element);
+  const menuBtn = document.createElement('button');
+  menuBtn.type = 'button';
+  menuBtn.className = 'round-btn window-btn';
+  menuBtn.setAttribute('aria-label', '창 목록');
+  menuBtn.title = '창 목록 (첫 화면·배경·동작 인식)';
+  menuBtn.textContent = '☰';
+  menuBtn.addEventListener('click', () => modalNav.open(windowMenu));
+  ui.appendChild(menuBtn);
 
   /** 연습 투구 중이면 그 세션. 정식 경기·대전 중에는 null */
   let practice: PracticeSession | null = null;
@@ -199,6 +224,7 @@ async function main(): Promise<void> {
 
   const picker = new PlayerPicker(() => {
     picker.hide();
+    modalNav.forget(picker);
     onPlayerReady();
   });
   ui.appendChild(picker.element);
@@ -299,13 +325,14 @@ async function main(): Promise<void> {
   }
 
   const modeSelect = new ModeSelect((choice) => {
-    modeSelect.hide();
     if (choice.mode === 'motion') {
+      modalNav.close(modeSelect);
       startExperience(choice.frames);
     } else {
       endExperience();
       resetSolo();
-      picker.show();
+      // 로그인 창의 "← 뒤로"가 이 첫 화면으로 돌아오게 이어서 연다
+      modalNav.open(picker, true);
     }
   });
   ui.appendChild(modeSelect.element);
@@ -345,7 +372,7 @@ async function main(): Promise<void> {
     if (experience !== null) {
       endExperience();
       resetSolo();
-      modeSelect.show();
+      modalNav.open(modeSelect);
       refresh();
       return;
     }
@@ -658,7 +685,7 @@ async function main(): Promise<void> {
   } else if (resolved === null) {
     // 첫 화면: 동작 인식(체험실)이냐 마우스(교실)냐
     if (params.get('mode') === 'motion') startExperience(params.get('frames') === '2' ? 2 : 3);
-    else modeSelect.show();
+    else modalNav.open(modeSelect);
   } else {
     onPlayerReady();
   }

@@ -3371,3 +3371,129 @@ input[type='range'] {
     bottom: 130px;
   }
 }
+
+/* ================================================================
+ * 창 이동 — 위쪽 바(← 뒤로 · ✕), 창 목록(☰), 보조 버튼, 아래 고정 버튼 줄
+ * ================================================================ */
+
+/* ☰ 창 목록 버튼 — 예전 📷 자리(소리 버튼 아래) */
+.window-btn {
+  position: absolute;
+  top: 134px;
+  left: 16px;
+  font-size: 24px;
+}
+
+@media (orientation: portrait) and (min-width: 641px) {
+  .window-btn {
+    top: 236px;
+  }
+}
+
+@media (max-width: 640px) {
+  .window-btn {
+    top: calc(128px + max(8px, env(safe-area-inset-top)));
+    left: calc(58px + max(0px, env(safe-area-inset-left)));
+    width: 44px;
+    height: 44px;
+    min-width: 44px;
+    min-height: 44px;
+    font-size: 18px;
+  }
+}
+
+/* 창 맨 위 바 — 리본 장식 아래, 제목 위 */
+.modal-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin: -14px -8px 6px;
+}
+
+.modal-bar-title {
+  flex: 1;
+  text-align: center;
+  font-size: 14px;
+  font-weight: 700;
+  color: var(--ink-paper-dim);
+}
+
+.modal-nav-spacer {
+  width: 44px;
+}
+
+.modal-nav-btn {
+  min-height: 44px;
+  padding: 6px 16px;
+  font-size: 16px;
+  border-radius: 999px;
+}
+
+.modal-nav-close {
+  width: 44px;
+  padding: 0;
+  font-size: 18px;
+}
+
+/* 보조 버튼 — 밑줄 글자 대신 작은 흰 젤리 알약. 누를 수 있는 게 한눈에 보인다 */
+.chip-btn {
+  min-height: 44px;
+  padding: 8px 18px;
+  font-size: 15px;
+  border-radius: 999px;
+}
+
+.chip-btn--danger {
+  color: var(--pin-red-deep);
+}
+
+/* 꺼진 버튼은 확실히 꺼져 보이게 — 왜 꺼졌는지는 옆 안내 글로 */
+button:disabled {
+  cursor: not-allowed;
+  filter: saturate(0.35);
+  opacity: 0.5;
+  box-shadow: none;
+}
+
+/* 긴 창(동작 인식 설정)의 아래쪽 버튼 줄 — 스크롤해도 항상 보인다 */
+.modal-foot {
+  position: sticky;
+  bottom: -32px;
+  z-index: 2;
+  margin: 16px -32px -32px;
+  padding: 12px 32px 18px;
+  background: var(--paper);
+  box-shadow: 0 -8px 14px rgba(255, 248, 238, 0.9);
+  border-top: 3px dotted var(--lilac);
+  border-radius: 0 0 28px 28px;
+}
+
+.modal-foot-hint {
+  margin: 0 0 10px;
+  text-align: center;
+  font-size: 15px;
+  font-weight: 700;
+  color: var(--ink-paper-dim);
+}
+
+.modal-foot .row-buttons {
+  gap: 10px;
+}
+
+.modal-foot .motion-help {
+  margin: 8px 0 0;
+}
+
+@media (max-width: 640px) {
+  .modal-bar {
+    margin: -22px -6px 6px;
+  }
+
+  .modal-foot {
+    bottom: -20px;
+    margin: 16px -18px -20px;
+    padding: 10px 18px 14px;
+    border-radius: 0 0 22px 22px;
+  }
+}

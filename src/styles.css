@@ -1915,3 +1915,267 @@ button:disabled {
   font-weight: 700;
   pointer-events: none;
 }
+
+/* ---------------------------------------------------------------- 동작 인식 */
+
+.motion-btn {
+  position: absolute;
+  top: 134px;
+  left: 16px;
+  font-size: 22px;
+}
+
+/* 학생은 화면에서 몇 걸음 떨어져 있다 — 단계 표시는 크게 */
+.motion-hud {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  width: 300px;
+  padding: 12px;
+  border-radius: var(--radius);
+  background: var(--panel);
+  border: 2px solid rgba(255, 255, 255, 0.12);
+  color: var(--ink-hud);
+  pointer-events: auto;
+  z-index: 10;
+}
+
+.motion-hud[hidden] {
+  display: none;
+}
+
+.motion-cams,
+.motion-preview {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+
+.motion-cam {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border-radius: var(--radius-sm);
+  background: #000;
+  border: 3px solid transparent;
+  opacity: 0.55;
+  transition: opacity 0.15s ease, border-color 0.15s ease;
+}
+
+.motion-cam.is-active {
+  opacity: 1;
+  border-color: var(--felt-green);
+}
+
+.motion-preview .motion-cam {
+  opacity: 1;
+  border-color: var(--ink-paper);
+}
+
+.motion-cam span {
+  position: absolute;
+  left: 6px;
+  top: 4px;
+  font-size: 12px;
+  font-weight: 700;
+  color: #fff;
+  text-shadow: 0 1px 2px #000;
+}
+
+/* 분류기에 넣는 영상과 같게 거울로, 가운데 정사각형만 보여 준다 */
+.motion-video {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.motion-steps {
+  list-style: none;
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 6px;
+  margin: 10px 0 6px;
+  padding: 0;
+}
+
+.motion-steps li {
+  position: relative;
+  overflow: hidden;
+  padding: 10px 4px;
+  border-radius: var(--radius-sm);
+  background: rgba(255, 255, 255, 0.08);
+  text-align: center;
+  font-family: var(--font-display);
+  font-size: 16px;
+  white-space: nowrap;
+  color: var(--ink-hud-dim);
+}
+
+.motion-steps li b {
+  font-weight: 400;
+}
+
+.motion-steps li.is-current {
+  color: #fff;
+  outline: 3px solid var(--lane-gold);
+}
+
+.motion-steps li.is-done {
+  color: #fff;
+  background: var(--felt-green-deep);
+}
+
+.motion-step-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  width: 0;
+  background: rgba(74, 155, 94, 0.6);
+  z-index: -1;
+}
+
+.motion-steps li[data-step='0'] {
+  z-index: 0;
+}
+
+.motion-message {
+  font-family: var(--font-display);
+  font-size: 20px;
+  text-align: center;
+  min-height: 1.4em;
+}
+
+.motion-detail {
+  font-size: 12px;
+  color: var(--ink-hud-dim);
+  text-align: center;
+  min-height: 1.2em;
+}
+
+.motion-settings-btn {
+  display: block;
+  margin: 4px auto 0;
+}
+
+.motion-panel {
+  text-align: left;
+}
+
+.motion-panel h1 {
+  text-align: center;
+}
+
+.motion-section {
+  margin: 14px 0;
+  padding-top: 10px;
+  border-top: 2px dashed rgba(42, 32, 22, 0.2);
+}
+
+.motion-section h2 {
+  font-size: 17px;
+  margin: 0 0 8px;
+}
+
+.motion-panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 13px;
+  font-weight: 700;
+  margin-bottom: 8px;
+  min-width: 0;
+}
+
+.motion-panel input,
+.motion-panel select {
+  width: 100%;
+  box-sizing: border-box;
+  font: inherit;
+  font-weight: 400;
+  font-size: 14px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  border: 2px solid rgba(42, 32, 22, 0.35);
+  background: #fff;
+  color: var(--ink-paper);
+  min-width: 0;
+}
+
+.motion-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+.motion-grid-3 {
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.motion-panel .text-btn {
+  color: var(--ink-paper);
+  text-decoration: underline;
+}
+
+.motion-panel .row-buttons {
+  flex-wrap: wrap;
+}
+
+.motion-preview {
+  max-width: 320px;
+  margin-top: 8px;
+}
+
+.motion-classes {
+  font-size: 12px;
+  margin: -4px 0 8px;
+  color: var(--felt-green-deep);
+}
+
+.motion-classes.is-bad {
+  color: var(--pin-red-deep);
+}
+
+.motion-calib,
+.motion-status {
+  font-size: 14px;
+  min-height: 1.2em;
+}
+
+.motion-help {
+  font-size: 12px;
+  color: var(--ink-paper-dim);
+  margin-top: 8px;
+}
+
+@media (max-width: 640px) {
+  .motion-btn {
+    top: calc(96px + max(8px, env(safe-area-inset-top)));
+    left: max(8px, env(safe-area-inset-left));
+    width: 40px;
+    height: 40px;
+    min-width: 40px;
+    min-height: 40px;
+    font-size: 16px;
+  }
+
+  .motion-hud {
+    width: auto;
+    right: 8px;
+    left: 8px;
+    bottom: 120px;
+  }
+
+  .motion-cams {
+    display: none;
+  }
+
+  .motion-grid,
+  .motion-grid-3 {
+    grid-template-columns: 1fr;
+  }
+}
+
+/* 설정 화면은 홈 메뉴 등 다른 패널보다 위에 뜬다 */
+.overlay.motion-setup {
+  z-index: 40;
+}

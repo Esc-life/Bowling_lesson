@@ -335,6 +335,18 @@ export class Game {
     this.events.onStateChanged();
   }
 
+  /**
+   * 서는 위치를 직접 정한다 (동작 인식 — 정면 카메라가 잰 몸 위치).
+   * 조준 중일 때만 공을 옮긴다. 굴러가는 공을 끌어오면 안 된다.
+   */
+  setStartX(x: number): void {
+    if (!this.input.enabled) return;
+    this.input.setStartX(x);
+    this.bodies.placeBall(this.input.startX);
+    this.syncMeshes();
+    this.events.onStateChanged();
+  }
+
   /** 튜토리얼 드릴: 지정한 핀만 세우고 시작 위치를 정한다 */
   setupDrill(standing: readonly PinNumber[], startX?: number): void {
     this.bodies.setPins(standing);

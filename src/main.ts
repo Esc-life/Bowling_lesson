@@ -25,7 +25,10 @@ import { PracticeSession } from './practice/PracticeSession';
 import { MatchMachine, soloMatch, type MatchPlayer, type MatchThrowResult } from './rules/MatchMachine';
 import type { PinNumber } from './rules/pinLayout';
 import { settings } from './settings';
+import { MotionController } from './motion/MotionController';
 import { DebugPanel } from './ui/DebugPanel';
+import { MotionHud } from './ui/MotionHud';
+import { MotionSetup } from './ui/MotionSetup';
 import { Hud } from './ui/Hud';
 import { MatchSetup } from './ui/MatchSetup';
 import { ObserveControls } from './ui/ObserveControls';
@@ -90,6 +93,42 @@ async function main(): Promise<void> {
   ui.appendChild(hud.element);
   ui.appendChild(scoreboard.element);
   ui.appendChild(observe.element);
+
+  // ---- 동작 인식 (웹캠 2대 + Teachable Machine) ----
+  // 어느 모드에서든 겹쳐 돈다. 던져도 되는 순간은 게임이 정하고, 컨트롤러는
+  // 그 순간에만 카메라를 본다. 마우스·터치 입력은 그대로 살아 있다.
+  const motionHud = new MotionHud(() => motionSetup.show());
+  const motion = new MotionController(game, {
+    onStatus: (status) => motionHud.update(status),
+    onReset: (reason) => hud.showBanner(reason, 2600),
+  });
+  const motionSetup = new MotionSetup(motion, {
+    onStarted: () => {
+      motionSetup.hide();
+      motionHud.attachFeeds(motion.feeds);
+      motionHud.show();
+      refresh();
+    },
+    onStopped: () => {
+      motionHud.hide();
+      refresh();
+    },
+    onClose: () => {
+      motionSetup.hide();
+      if (motion.isRunning) motionHud.attachFeeds(motion.feeds);
+    },
+  });
+  ui.appendChild(motionHud.element);
+  ui.appendChild(motionSetup.element);
+
+  const motionBtn = document.createElement('button');
+  motionBtn.type = 'button';
+  motionBtn.className = 'round-btn motion-btn';
+  motionBtn.setAttribute('aria-label', '동작 인식 설정');
+  motionBtn.title = '동작 인식 (카메라)';
+  motionBtn.textContent = '📷';
+  motionBtn.addEventListener('click', () => motionSetup.show());
+  ui.appendChild(motionBtn);
 
   /** 연습 투구 중이면 그 세션. 정식 경기·대전 중에는 null */
   let practice: PracticeSession | null = null;
@@ -358,7 +397,11 @@ async function main(): Promise<void> {
       );
     } else if (machine.phase === 'aiming') {
       const who = game.match.isMultiplayer ? `${game.match.active.name}, ` : '';
-      hud.setHint(`${who}아래로 끌어당겼다가 놓으면 공이 굴러가요`);
+      hud.setHint(
+        motion.isRunning
+          ? `${who}준비 → 백스윙 → 팔로스루 순서로 던져요`
+          : `${who}아래로 끌어당겼다가 놓으면 공이 굴러가요`,
+      );
     } else {
       hud.setHint('공이 굴러가는 중…');
     }

@@ -5,7 +5,6 @@
  * 플레이어별이 아니라 기기 전역으로 localStorage에 둔다.
  */
 
-import { isCalibrationValid, type Calibration } from './geometry';
 import { DEFAULT_LABELS, type MotionLabels } from './MotionMachine';
 
 const STORAGE_KEY = 'bowling3d.motion.v1';
@@ -16,7 +15,11 @@ export type MotionConfig = {
   sideModelUrl: string;
   frontDeviceId: string;
   sideDeviceId: string;
-  calibration: Calibration | null;
+  /**
+   * 가운데(던지는 자리)에 섰을 때 정면 카메라가 본 몸 중심 x (0~1).
+   * 재지 않았으면 null — 카메라 화면 가운데(0.5)를 쓴다.
+   */
+  homeX: number | null;
   labels: MotionLabels;
 };
 
@@ -25,7 +28,7 @@ export const DEFAULT_MOTION_CONFIG: MotionConfig = {
   sideModelUrl: '',
   frontDeviceId: '',
   sideDeviceId: '',
-  calibration: null,
+  homeX: null,
   labels: { ...DEFAULT_LABELS },
 };
 
@@ -41,17 +44,13 @@ export function sanitizeMotionConfig(raw: unknown): MotionConfig {
   if (typeof raw !== 'object' || raw === null) return structuredCloneConfig(DEFAULT_MOTION_CONFIG);
   const o = raw as Record<string, unknown>;
   const l = (typeof o['labels'] === 'object' && o['labels'] !== null ? o['labels'] : {}) as Record<string, unknown>;
-  const c = o['calibration'] as Record<string, unknown> | null | undefined;
-  const calibration =
-    c !== null && typeof c === 'object' && typeof c['leftX'] === 'number' && typeof c['rightX'] === 'number'
-      ? { leftX: c['leftX'], rightX: c['rightX'] }
-      : null;
+  const home = o['homeX'];
   return {
     frontModelUrl: str(o['frontModelUrl'], ''),
     sideModelUrl: str(o['sideModelUrl'], ''),
     frontDeviceId: str(o['frontDeviceId'], ''),
     sideDeviceId: str(o['sideDeviceId'], ''),
-    calibration: isCalibrationValid(calibration) ? calibration : null,
+    homeX: isHomeXValid(home) ? home : null,
     labels: {
       ready: label(l['ready'], DEFAULT_LABELS.ready),
       backswing: label(l['backswing'], DEFAULT_LABELS.backswing),
@@ -60,8 +59,13 @@ export function sanitizeMotionConfig(raw: unknown): MotionConfig {
   };
 }
 
+/** 너무 가장자리면 한쪽으로 비켜설 자리가 없다 */
+export function isHomeXValid(v: unknown): v is number {
+  return typeof v === 'number' && Number.isFinite(v) && v >= 0.2 && v <= 0.8;
+}
+
 function structuredCloneConfig(c: MotionConfig): MotionConfig {
-  return { ...c, labels: { ...c.labels }, calibration: c.calibration === null ? null : { ...c.calibration } };
+  return { ...c, labels: { ...c.labels } };
 }
 
 /**

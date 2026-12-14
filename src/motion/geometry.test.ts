@@ -1,11 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { THROW } from '../config';
 import {
   armRaiseDeg,
   backswingToPower,
   bodyCenterX,
-  centerToStartX,
-  isCalibrationValid,
+  zoneOf,
 } from './geometry';
 import type { Keypoint, PoseFrame } from './types';
 
@@ -32,24 +30,18 @@ describe('bodyCenterX', () => {
   });
 });
 
-describe('centerToStartX', () => {
-  const calib = { leftX: 0.8, rightX: 0.2 }; // 정면 카메라라 좌우가 뒤집혀 보인다
-
-  it('왼쪽 끝은 +maxStartX, 오른쪽 끝은 -maxStartX', () => {
-    expect(centerToStartX(0.8, calib)).toBeCloseTo(THROW.maxStartX);
-    expect(centerToStartX(0.2, calib)).toBeCloseTo(-THROW.maxStartX);
-    expect(centerToStartX(0.5, calib)).toBeCloseTo(0);
+describe('zoneOf', () => {
+  it('가운데 근처는 center, 벗어나면 그쪽', () => {
+    expect(zoneOf(0.5, 0.5, 0.12, null)).toBe('center');
+    expect(zoneOf(0.3, 0.5, 0.12, null)).toBe('left');
+    expect(zoneOf(0.7, 0.5, 0.12, null)).toBe('right');
   });
 
-  it('범위 밖은 끝 값에 붙는다', () => {
-    expect(centerToStartX(1.0, calib)).toBeCloseTo(THROW.maxStartX);
-    expect(centerToStartX(0.0, calib)).toBeCloseTo(-THROW.maxStartX);
-  });
-
-  it('보정 간격이 너무 좁으면 무효', () => {
-    expect(isCalibrationValid({ leftX: 0.5, rightX: 0.55 })).toBe(false);
-    expect(isCalibrationValid(calib)).toBe(true);
-    expect(isCalibrationValid(null)).toBe(false);
+  it('경계에서는 직전 구역을 유지한다 (깜빡임 방지)', () => {
+    // 0.4 = 가운데에서 0.10 — deadzone(0.12)보다 안쪽이지만 복귀 기준(0.084)보다는 바깥
+    expect(zoneOf(0.4, 0.5, 0.12, 'left')).toBe('left');
+    expect(zoneOf(0.4, 0.5, 0.12, 'center')).toBe('center');
+    expect(zoneOf(0.45, 0.5, 0.12, 'left')).toBe('center');
   });
 });
 

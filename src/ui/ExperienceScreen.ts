@@ -85,7 +85,7 @@ export class ExperienceScreen {
     this.hand = 'right';
     this.nextCard.innerHTML = `
       <div class="experience-next-title">🎳 ${session.visitorName} 차례!</div>
-      <div class="experience-next-desc">화면 앞에 서서 <b>준비 자세</b>를 하면 시작해요 · ${session.frames}프레임</div>
+      <div class="experience-next-desc">옆으로 비켜서면 서는 곳이 옮겨 가요 · 가운데에서 <b>준비 자세</b>를 하면 던져요 · ${session.frames}프레임</div>
       <button type="button" class="text-btn" data-act="hand"></button>
     `;
     this.renderHandButton();

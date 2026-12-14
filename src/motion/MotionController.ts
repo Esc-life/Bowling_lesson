@@ -11,6 +11,7 @@
  * 돌아간다 — 각 모드가 이미 input.enabled로 던져도 되는 순간을 정해 두었다.
  */
 
+import { LANE } from '../config';
 import type { Game } from '../core/Game';
 import { CameraFeed } from './CameraFeed';
 import { bodyCenterX } from './geometry';
@@ -57,8 +58,7 @@ export class MotionController {
 
   applyConfig(config: MotionConfig): void {
     this.machine.labels = { ...config.labels };
-    this.machine.calibration = config.calibration;
-    this.machine.forgetPosition();
+    this.machine.homeX = config.homeX ?? 0.5;
   }
 
   /**
@@ -215,18 +215,19 @@ export class MotionController {
   private handle(events: MotionEvent[]): void {
     for (const e of events) {
       switch (e.type) {
-        case 'position':
-          this.game.setStartX(e.startX);
+        case 'step': {
+          // 화면 왼쪽 = 월드 +X (Game.nudge와 같은 부호 규칙). 한 번에 한 판
+          const sign = e.direction === 'left' ? 1 : -1;
+          this.game.setStartX(this.game.input.startX + sign * LANE.boardWidth);
           break;
+        }
         case 'locked':
-          if (e.startX !== null) this.game.setStartX(e.startX);
           break;
         case 'backswing':
           break;
         case 'throw': {
           this.lastPower = e.power;
-          const startX = e.startX ?? this.game.input.startX;
-          this.game.throwProgrammatically({ startX, power: e.power, angle: 0, spin: 0 });
+          this.game.throwProgrammatically({ startX: this.game.input.startX, power: e.power, angle: 0, spin: 0 });
           // 게임이 받지 않았으면(그사이 조준 상태가 끝남) 처음부터 다시 받는다
           if (this.canThrowNow()) this.machine.arm();
           break;

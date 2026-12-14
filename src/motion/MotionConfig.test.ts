@@ -15,10 +15,10 @@ describe('normalizeModelUrl', () => {
 
 describe('sanitizeMotionConfig', () => {
   it('엉뚱한 값은 기본값으로', () => {
-    const c = sanitizeMotionConfig({ frontModelUrl: 3, labels: { ready: '  ' }, calibration: { leftX: 'a' } });
+    const c = sanitizeMotionConfig({ frontModelUrl: 3, labels: { ready: '  ' }, homeX: 'a' });
     expect(c.frontModelUrl).toBe('');
     expect(c.labels).toEqual(DEFAULT_LABELS);
-    expect(c.calibration).toBeNull();
+    expect(c.homeX).toBeNull();
     expect(sanitizeMotionConfig(null).labels).toEqual(DEFAULT_LABELS);
   });
 
@@ -26,14 +26,14 @@ describe('sanitizeMotionConfig', () => {
     const c = sanitizeMotionConfig({
       frontModelUrl: 'u1',
       sideModelUrl: 'u2',
-      calibration: { leftX: 0.8, rightX: 0.2 },
+      homeX: 0.45,
       labels: { ready: '준비자세', backswing: 'back', follow: 'follow' },
     });
-    expect(c.calibration).toEqual({ leftX: 0.8, rightX: 0.2 });
+    expect(c.homeX).toBe(0.45);
     expect(c.labels.ready).toBe('준비자세');
   });
 
-  it('너무 좁은 보정값은 버린다', () => {
-    expect(sanitizeMotionConfig({ calibration: { leftX: 0.5, rightX: 0.52 } }).calibration).toBeNull();
+  it('가장자리에 치우친 가운데 값은 버린다', () => {
+    expect(sanitizeMotionConfig({ homeX: 0.05 }).homeX).toBeNull();
   });
 });

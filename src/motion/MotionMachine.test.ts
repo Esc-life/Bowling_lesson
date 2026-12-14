@@ -1,5 +1,4 @@
 import { describe, expect, it } from 'vitest';
-import { THROW } from '../config';
 import { MotionMachine, type MotionEvent } from './MotionMachine';
 import type { Keypoint, PoseFrame } from './types';
 
@@ -126,33 +125,47 @@ describe('MotionMachine', () => {
     expect(low).toBeLessThan(0.5);
   });
 
-  it('정면에서 몸 위치를 따라가다 준비 자세에서 고정한다', () => {
+  const hips = (x: number): Keypoint[] => [kp('leftHip', x - 10, 120), kp('rightHip', x + 10, 120)];
+
+  it('옆으로 비켜서 있으면 그 방향으로 일정 간격마다 한 칸씩 옮긴다', () => {
     const m = new MotionMachine();
-    m.calibration = { leftX: 0.8, rightX: 0.2 };
     m.arm();
-    const hips = (x: number): Keypoint[] => [kp('leftHip', x - 10, 120), kp('rightHip', x + 10, 120)];
-
-    // 왼쪽 끝(이미지 x = 160)에 서 있다
-    let r = feed(m, 0, 20, (t) => frame(t, null, hips(160)));
-    expect(m.snapshot.startX).toBeCloseTo(THROW.maxStartX, 2);
-
-    // 준비 자세로 고정
-    r = feed(m, r.t, 15, (t) => frame(t, '준비', hips(160)));
-    const locked = r.events.find((e) => e.type === 'locked');
-    expect(locked?.type === 'locked' && locked.startX).toBeCloseTo(THROW.maxStartX, 2);
-
-    // 측면 단계에서는 정면 관절이 들어와도 위치를 바꾸지 않는다 (측면 카메라 영상이므로)
-    feed(m, r.t, 3, (t) => frame(t, null, hips(40)));
-    expect(m.snapshot.startX).toBeCloseTo(THROW.maxStartX, 2);
+    // 이미지 폭 200 → 가운데 100. 40이면 0.3만큼 왼쪽
+    const r = feed(m, 0, 40, (t) => frame(t, null, hips(40))); // 2초
+    const steps = r.events.filter((e) => e.type === 'step');
+    // 들어선 순간 1칸 + 600ms마다 1칸 → 2초면 4칸
+    expect(steps).toHaveLength(4);
+    expect(steps.every((e) => e.type === 'step' && e.direction === 'left')).toBe(true);
+    expect(m.snapshot.zone).toBe('left');
   });
 
-  it('보정 전에는 위치를 내지 않는다 (화면 버튼으로 정한 위치를 쓴다)', () => {
+  it('가운데로 돌아오면 멈춘다', () => {
     const m = new MotionMachine();
     m.arm();
-    const r = feed(m, 0, 15, (t) => frame(t, '준비', [kp('leftHip', 100, 100)]));
-    expect(types(r.events)).not.toContain('position');
-    const locked = r.events.find((e) => e.type === 'locked');
-    expect(locked?.type === 'locked' && locked.startX).toBeNull();
+    let r = feed(m, 0, 10, (t) => frame(t, null, hips(160)));
+    expect(r.events.some((e) => e.type === 'step' && e.direction === 'right')).toBe(true);
+    r = feed(m, r.t, 40, (t) => frame(t, null, hips(100)));
+    expect(r.events.filter((e) => e.type === 'step')).toHaveLength(0);
+    expect(m.snapshot.zone).toBe('center');
+  });
+
+  it('옆 구역에서 취한 준비 자세는 세지 않는다 — 가운데로 돌아와야 던진다', () => {
+    const m = new MotionMachine();
+    m.arm();
+    let r = feed(m, 0, 30, (t) => frame(t, '준비', hips(40)));
+    expect(m.phase).toBe('front');
+    r = feed(m, r.t, 30, (t) => frame(t, '준비', hips(100)));
+    expect(r.events.some((e) => e.type === 'locked')).toBe(true);
+    expect(m.phase).toBe('side');
+  });
+
+  it('재어 둔 가운데(homeX)를 기준으로 구역을 나눈다', () => {
+    const m = new MotionMachine();
+    m.homeX = 0.3;
+    m.arm();
+    // 이미지 x 60 = 0.3 → 가운데
+    const r = feed(m, 0, 20, (t) => frame(t, null, hips(60)));
+    expect(r.events.filter((e) => e.type === 'step')).toHaveLength(0);
   });
 
   it('클래스 이름은 대소문자·앞뒤 공백을 따지지 않는다', () => {

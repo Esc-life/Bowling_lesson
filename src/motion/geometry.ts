@@ -2,7 +2,6 @@
  * 관절 좌표 → 게임 값(서는 위치, 파워) 계산. 순수 함수만 둔다.
  */
 
-import { THROW } from '../config';
 import type { Handedness } from '../rules/pinLayout';
 import { clamp } from '../util/random';
 import type { Keypoint, PoseFrame } from './types';
@@ -44,29 +43,27 @@ export function bodyCenterX(frame: PoseFrame): number | null {
   return null;
 }
 
-/**
- * 위치 보정값: 학생이 레인의 왼쪽 끝·오른쪽 끝에 섰을 때 잰 몸 중심 x.
- *
- * "레인 왼쪽"은 큰 화면을 바라보는 학생 기준의 왼쪽이다. 정면 카메라는
- * 학생을 마주 보므로 화면이 좌우로 뒤집혀 보이지만, 양 끝을 직접 재서
- * 보간하면 거울상인지 아닌지를 따질 필요가 없다.
- */
-export type Calibration = { leftX: number; rightX: number };
-
-/** 보정값이 쓸 만한가 — 두 끝이 너무 붙어 있으면 작은 흔들림이 큰 이동이 된다 */
-export function isCalibrationValid(c: Calibration | null): c is Calibration {
-  return c !== null && Number.isFinite(c.leftX) && Number.isFinite(c.rightX) && Math.abs(c.rightX - c.leftX) >= 0.1;
-}
+/** 몸이 던지는 자리(가운데)에서 어느 쪽으로 벗어났는가 */
+export type Zone = 'left' | 'center' | 'right';
 
 /**
- * 몸 중심 x → 파울라인 위 시작 위치(m).
+ * 몸 중심 x → 구역 (조이스틱처럼 쓴다).
  *
- * 왼쪽 끝 = +maxStartX (월드 +X가 화면 왼쪽), 오른쪽 끝 = -maxStartX.
- * 범위 밖에 서면 끝 값에 붙는다.
+ * 카메라 영상은 거울로 뒤집어 넣으므로(CameraFeed), 학생이 자기 왼쪽으로
+ * 가면 이미지에서도 왼쪽(x 감소)이다. 학생은 큰 화면을 바라보고 서 있으니
+ * 학생의 왼쪽 = 게임 화면 왼쪽이다.
+ *
+ * 경계에서 구역이 깜빡이지 않게 히스테리시스를 둔다: 옆 구역에 들어갈 때는
+ * deadzone을 넘어야 하고, 가운데로 돌아올 때는 그 70% 안으로 들어와야 한다.
  */
-export function centerToStartX(centerX: number, c: Calibration): number {
-  const f = clamp((centerX - c.leftX) / (c.rightX - c.leftX), 0, 1);
-  return THROW.maxStartX * (1 - 2 * f);
+export function zoneOf(centerX: number, homeX: number, deadzone: number, prev: Zone | null): Zone {
+  const offset = centerX - homeX;
+  const back = deadzone * 0.7;
+  if (prev === 'left' && offset < -back) return 'left';
+  if (prev === 'right' && offset > back) return 'right';
+  if (offset <= -deadzone) return 'left';
+  if (offset >= deadzone) return 'right';
+  return 'center';
 }
 
 /**

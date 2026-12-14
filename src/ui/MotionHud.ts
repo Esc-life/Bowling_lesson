@@ -82,7 +82,9 @@ export class MotionHud {
 
     let msg: string;
     if (!s.running) msg = '동작 인식이 꺼져 있어요';
-    else if (s.phase === 'front') msg = '서는 곳을 정하고, 준비 자세로 잠깐 멈춰요';
+    else if (s.phase === 'front' && s.zone === 'left') msg = '◀ 왼쪽으로 옮기는 중 · 가운데로 오면 멈춰요';
+    else if (s.phase === 'front' && s.zone === 'right') msg = '오른쪽으로 옮기는 중 ▶ · 가운데로 오면 멈춰요';
+    else if (s.phase === 'front') msg = '가운데에서 준비 자세로 잠깐 멈춰요';
     else if (s.phase === 'side') msg = s.backswingDone ? '앞으로 던지고 팔로스루!' : '팔을 뒤로 — 백스윙!';
     else if (s.phase === 'thrown') msg = '공이 굴러가요';
     else msg = '잠깐 기다려요';

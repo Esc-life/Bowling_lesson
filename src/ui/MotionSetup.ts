@@ -4,16 +4,16 @@
  * 한 번 맞춰 두면 이 PC에 저장된다. 순서대로:
  *  1. 카메라 두 대 고르기 (정면 = 큰 화면 쪽, 측면 = 학생 옆)
  *  2. Teachable Machine 모델 링크 두 개 + 클래스 이름
- *  3. 불러오기 → 정면 카메라로 레인 왼쪽 끝·오른쪽 끝 위치 재기
+ *  3. 불러오기 → 정면 카메라로 가운데(던지는 자리) 위치 재기
  *  4. 시작
  *
  * 모델이 아직 없으면 "키보드로 시험하기"로 흐름만 먼저 볼 수 있다.
  */
 
 import { listCameras, type CameraInfo } from '../motion/CameraFeed';
-import { isCalibrationValid } from '../motion/geometry';
 import { describeError, type MotionController } from '../motion/MotionController';
 import {
+  isHomeXValid,
   loadMotionConfig,
   normalizeModelUrl,
   saveMotionConfig,
@@ -113,10 +113,10 @@ export class MotionSetup {
       }</p>`;
     };
 
-    const calib = c.calibration;
-    const calibText = isCalibrationValid(calib)
-      ? `저장됨 (왼쪽 끝 ${Math.round(calib.leftX * 100)} · 오른쪽 끝 ${Math.round(calib.rightX * 100)})`
-      : '아직 안 쟀어요 — 재지 않으면 서는 곳은 화면의 ◀ ▶ 버튼으로 정해요';
+    const calibText =
+      c.homeX !== null
+        ? `저장됨 (카메라 화면의 ${Math.round(c.homeX * 100)}% 지점)`
+        : '아직 안 쟀어요 — 카메라 화면 한가운데를 던지는 자리로 써요';
 
     const running = this.controller.isRunning;
     const dis = this.busy ? ' disabled' : '';
@@ -158,11 +158,12 @@ export class MotionSetup {
         </section>
 
         <section class="motion-section">
-          <h2>3. 서는 곳 맞추기 (정면 카메라)</h2>
-          <p class="lead">버튼을 누르고 5초 안에 레인의 그 끝에 서세요. 화면을 바라보는 학생 기준 왼쪽·오른쪽이에요.</p>
+          <h2>3. 던지는 자리 맞추기 (정면 카메라)</h2>
+          <p class="lead">학생은 가운데(던지는 자리)에서 옆으로 비켜서 있으면 그쪽으로 서는 곳이 한 판씩
+            옮겨 가고, 가운데로 돌아오면 멈춰요. 바닥에 던지는 자리를 표시하고, 버튼을 누른 뒤
+            5초 안에 그 자리에 서세요.</p>
           <div class="row-buttons">
-            <button type="button" class="text-btn" data-act="calib-left"${ready ? '' : ' disabled'}>왼쪽 끝 재기</button>
-            <button type="button" class="text-btn" data-act="calib-right"${ready ? '' : ' disabled'}>오른쪽 끝 재기</button>
+            <button type="button" class="text-btn" data-act="calib-home"${ready ? '' : ' disabled'}>가운데 재기</button>
             <button type="button" class="text-btn" data-act="calib-clear"${dis}>지우기</button>
           </div>
           <p class="motion-calib">${this.countdown !== null ? `<b>${this.countdown}</b>초 뒤에 재요…` : esc(calibText)}</p>
@@ -241,13 +242,11 @@ export class MotionSetup {
       case 'load':
         await this.run('카메라를 켜고 모델을 불러오는 중… (처음엔 10초쯤 걸려요)', () => this.load());
         return;
-      case 'calib-left':
-      case 'calib-right':
-        await this.calibrate(el.dataset['act'] === 'calib-left' ? 'leftX' : 'rightX');
+      case 'calib-home':
+        await this.calibrate();
         return;
       case 'calib-clear':
-        this.config.calibration = null;
-        this.pendingCalib = {};
+        this.config.homeX = null;
         saveMotionConfig(this.config);
         this.controller.applyConfig(this.config);
         this.render();
@@ -262,7 +261,7 @@ export class MotionSetup {
         const sim: PoseClassifier = new SimClassifier([l.ready, l.backswing, l.follow]);
         this.controller.setClassifiers(sim, sim);
         this.loadedClasses = null;
-        this.controller.applyConfig({ ...this.config, calibration: null });
+        this.controller.applyConfig(this.config);
         this.controller.start();
         this.callbacks.onStarted();
         return;
@@ -309,13 +308,10 @@ export class MotionSetup {
     return '준비됐어요. 서는 곳을 재거나 바로 시작하세요';
   }
 
-  /** 보정 중 아직 반대쪽 끝을 안 잰 값 */
-  private pendingCalib: { leftX?: number; rightX?: number } = {};
-
-  private async calibrate(side: 'leftX' | 'rightX'): Promise<void> {
+  private async calibrate(): Promise<void> {
     this.busy = true;
-    for (let s = 5; s > 0; s--) {
-      this.countdown = s;
+    for (let sec = 5; sec > 0; sec--) {
+      this.countdown = sec;
       this.render();
       await new Promise((r) => window.setTimeout(r, 1000));
     }
@@ -328,27 +324,15 @@ export class MotionSetup {
     if (x === null) {
       this.status = '';
       this.error = '사람을 찾지 못했어요. 정면 카메라에 온몸이 보이게 서 주세요';
-      this.render();
-      return;
-    }
-
-    const prev = this.config.calibration;
-    this.pendingCalib[side] = x;
-    const left = this.pendingCalib.leftX ?? prev?.leftX;
-    const right = this.pendingCalib.rightX ?? prev?.rightX;
-    if (left !== undefined && right !== undefined) {
-      const next = { leftX: left, rightX: right };
-      if (isCalibrationValid(next)) {
-        this.config.calibration = next;
-        this.status = '서는 곳을 맞췄어요';
-      } else {
-        this.error = '왼쪽 끝과 오른쪽 끝이 너무 가까워요. 카메라를 더 멀리 두거나 더 넓게 서 주세요';
-      }
+    } else if (!isHomeXValid(x)) {
+      this.status = '';
+      this.error = '던지는 자리가 카메라 화면 가장자리에 너무 가까워요. 카메라를 그 자리 정면으로 옮겨 주세요';
     } else {
-      this.status = `${side === 'leftX' ? '왼쪽' : '오른쪽'} 끝을 쟀어요. 반대쪽 끝도 재 주세요`;
+      this.config.homeX = x;
+      this.status = '던지는 자리를 맞췄어요';
+      saveMotionConfig(this.config);
+      this.controller.applyConfig(this.config);
     }
-    saveMotionConfig(this.config);
-    this.controller.applyConfig(this.config);
     this.render();
   }
 

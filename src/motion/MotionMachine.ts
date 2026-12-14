@@ -7,8 +7,11 @@
  *                    ▲                        │
  *                    └──── 시간 초과·순서 틀림 ─┘
  *
- *  - front: 정면 카메라. 몸 중심으로 서는 위치(판 번호)를 따라가다가, 준비
- *    자세(푸시어웨이 포함)를 잠깐 유지하면 위치를 고정하고 측면으로 넘긴다.
+ *  - front: 정면 카메라. 조이스틱처럼 쓴다 — 학생이 가운데(던지는 자리)에서
+ *    한쪽으로 비켜서 있으면 그 방향으로 서는 위치가 한 판씩 옮겨 가고,
+ *    가운데로 돌아오면 멈춘다. 가운데에서 준비 자세(푸시어웨이 포함)를 잠깐
+ *    유지하면 측면으로 넘긴다. 던지는 자리가 늘 가운데라 측면 카메라와의
+ *    거리도 매번 같아 측면 인식이 안정된다.
  *  - side: 측면 카메라. 백스윙 → 팔로스루 순서를 모두 해야 공이 굴러간다.
  *    백스윙 동안 팔이 가장 높이 올라간 각도가 파워가 된다.
  *  - thrown: 공이 굴러가는 동안 쉰다. 게임이 다음 투구를 준비하면 arm()으로
@@ -18,14 +21,7 @@
  */
 
 import type { Handedness } from '../rules/pinLayout';
-import {
-  armRaiseDeg,
-  backswingToPower,
-  bodyCenterX,
-  centerToStartX,
-  isCalibrationValid,
-  type Calibration,
-} from './geometry';
+import { armRaiseDeg, backswingToPower, bodyCenterX, zoneOf, type Zone } from './geometry';
 import type { CameraRole, PoseFrame } from './types';
 
 /** Teachable Machine에서 만든 클래스 이름 */
@@ -53,8 +49,10 @@ export type MotionTuning = {
   stageHoldMs: number;
   /** 측면 단계에서 이 시간 동안 진전이 없으면 처음부터 (ms) */
   sideTimeoutMs: number;
-  /** 서는 위치 지수 평활 계수 (0~1, 클수록 빨리 따라간다) */
-  positionSmoothing: number;
+  /** 가운데에서 이만큼(이미지 폭 비율) 비켜서야 옆 구역으로 본다 */
+  zoneDeadzone: number;
+  /** 옆 구역에 서 있는 동안 이 간격마다 한 칸씩 옮긴다 (ms) */
+  stepIntervalMs: number;
   /** 백스윙 높이를 못 쟀을 때 쓰는 파워 */
   fallbackPower: number;
 };
@@ -64,7 +62,8 @@ export const DEFAULT_TUNING: MotionTuning = {
   readyHoldMs: 600,
   stageHoldMs: 150,
   sideTimeoutMs: 5000,
-  positionSmoothing: 0.3,
+  zoneDeadzone: 0.12,
+  stepIntervalMs: 600,
   fallbackPower: 0.6,
 };
 
@@ -74,18 +73,19 @@ const MIN_HOLD_FRAMES = 2;
 export type MotionPhase = 'off' | 'front' | 'side' | 'thrown';
 
 export type MotionEvent =
-  | { type: 'position'; startX: number }
-  | { type: 'locked'; startX: number | null }
+  /** 서는 위치를 한 칸 옮겨라 (게임 화면 기준 왼쪽/오른쪽) */
+  | { type: 'step'; direction: 'left' | 'right' }
+  | { type: 'locked' }
   | { type: 'backswing' }
-  | { type: 'throw'; startX: number | null; power: number }
+  | { type: 'throw'; power: number }
   | { type: 'reset'; reason: string };
 
 export type MotionSnapshot = {
   phase: MotionPhase;
   /** 지금 인식 중인 카메라. off·thrown이면 null */
   camera: CameraRole | null;
-  /** 정면에서 잰 시작 위치 (보정 전이면 null) */
-  startX: number | null;
+  /** 정면에서 본 구역 (사람을 못 찾으면 null) */
+  zone: Zone | null;
   /** 준비 자세 유지 진행률 0~1 */
   readyProgress: number;
   backswingDone: boolean;
@@ -102,7 +102,8 @@ export function sameLabel(a: string, b: string): boolean {
 
 export class MotionMachine {
   private _phase: MotionPhase = 'off';
-  private startX: number | null = null;
+  private zone: Zone | null = null;
+  private lastStepAt = 0;
 
   private holdLabel: string | null = null;
   private holdStart = 0;
@@ -117,7 +118,8 @@ export class MotionMachine {
   private topProbability = 0;
   private lastFrameT = 0;
 
-  calibration: Calibration | null = null;
+  /** 가운데(던지는 자리)에 섰을 때의 몸 중심 x (0~1). 재지 않았으면 화면 가운데 */
+  homeX = 0.5;
   hand: Handedness = 'right';
   labels: MotionLabels = { ...DEFAULT_LABELS };
   tuning: MotionTuning = { ...DEFAULT_TUNING };
@@ -144,11 +146,6 @@ export class MotionMachine {
     this.clearAttempt();
   }
 
-  /** 정면에서 잰 위치를 처음부터 다시 잰다 (보정값이 바뀌었을 때) */
-  forgetPosition(): void {
-    this.startX = null;
-  }
-
   get snapshot(): MotionSnapshot {
     const readyHeld =
       this._phase === 'front' && this.holdLabel !== null && sameLabel(this.holdLabel, this.labels.ready)
@@ -157,7 +154,7 @@ export class MotionMachine {
     return {
       phase: this._phase,
       camera: this.camera,
-      startX: this.startX,
+      zone: this.zone,
       readyProgress: Math.min(1, readyHeld / this.tuning.readyHoldMs),
       backswingDone: this.backswingDone,
       maxRaiseDeg: this.maxRaiseDeg,
@@ -182,18 +179,23 @@ export class MotionMachine {
   private pushFront(frame: PoseFrame): MotionEvent[] {
     const events: MotionEvent[] = [];
 
-    if (isCalibrationValid(this.calibration)) {
-      const center = bodyCenterX(frame);
-      if (center !== null) {
-        const target = centerToStartX(center, this.calibration);
-        const a = this.tuning.positionSmoothing;
-        this.startX = this.startX === null ? target : this.startX + (target - this.startX) * a;
-        events.push({ type: 'position', startX: this.startX });
+    const center = bodyCenterX(frame);
+    const prev = this.zone;
+    this.zone = center === null ? null : zoneOf(center, this.homeX, this.tuning.zoneDeadzone, prev);
+
+    // 옆 구역: 들어선 순간 한 칸, 그 뒤로 머무는 동안 일정 간격마다 한 칸
+    if (this.zone === 'left' || this.zone === 'right') {
+      const entered = prev !== this.zone;
+      if (entered || frame.t - this.lastStepAt >= this.tuning.stepIntervalMs) {
+        this.lastStepAt = frame.t;
+        events.push({ type: 'step', direction: this.zone });
       }
+      // 옆에서 취한 준비 자세는 세지 않는다 — 가운데로 돌아와서 던진다
+      return events;
     }
 
     if (this.isHolding(this.labels.ready, this.tuning.readyHoldMs)) {
-      events.push({ type: 'locked', startX: this.startX });
+      events.push({ type: 'locked' });
       this._phase = 'side';
       this.clearAttempt();
       this.lastProgressAt = frame.t;
@@ -234,7 +236,7 @@ export class MotionMachine {
       }
       const power = this.maxRaiseDeg > 0 ? backswingToPower(this.maxRaiseDeg) : this.tuning.fallbackPower;
       this._phase = 'thrown';
-      return [{ type: 'throw', startX: this.startX, power }];
+      return [{ type: 'throw', power }];
     }
 
     return [];
@@ -247,6 +249,7 @@ export class MotionMachine {
   }
 
   private clearAttempt(): void {
+    this.zone = null;
     this.holdLabel = null;
     this.holdStart = 0;
     this.holdFrames = 0;

@@ -15,7 +15,7 @@ export class ThemePicker {
     this.element.hidden = true;
     this.element.addEventListener('click', (e) => {
       const target = e.target as HTMLElement;
-      const card = target.closest<HTMLElement>('[data-theme]');
+      const card = target.closest<HTMLElement>('.theme-card[data-theme]');
       if (card !== null) {
         const id = BACKDROP_THEMES.find((t) => t.id === card.dataset['theme'])?.id;
         if (id !== undefined) settings.update({ theme: id });

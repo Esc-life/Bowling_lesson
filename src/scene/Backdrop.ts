@@ -132,7 +132,7 @@ export class Backdrop {
     const next = `${o}/${this.theme}`;
     if (next === this.key) return;
     this.key = next;
-    document.documentElement.dataset['theme'] = this.theme;
+    document.documentElement.dataset['backdrop'] = this.theme;
     const v = this.element;
     v.pause();
     v.poster = backdropUrl(o, 'posters', this.theme);

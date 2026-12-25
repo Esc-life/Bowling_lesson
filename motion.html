@@ -1,0 +1,47 @@
+<!doctype html>
+<html lang="ko" data-mode="motion">
+  <head>
+    <meta charset="utf-8" />
+    <!--
+      동작 인식 전용 주소. 모드를 고르는 첫 화면 없이 바로 체험실로 시작한다.
+      앱으로 설치해 두고 체험실 PC가 켜질 때 저절로 뜨게 하려고 따로 두었다.
+      index.html과 다른 곳은 data-mode, 제목, 아이콘, 앱 정보뿐이다 (src/app/pages.test.ts가 지킨다).
+    -->
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>볼링 체험</title>
+    <link rel="icon" href="/icons/motion.svg" type="image/svg+xml" />
+    <link rel="manifest" href="/motion.webmanifest" />
+    <meta name="theme-color" content="#2a1f5c" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <!-- Jua: 핀·공처럼 둥글고 두꺼운 제목용 글꼴 / Gothic A1: 본문·버튼용 -->
+    <link
+      href="https://fonts.googleapis.com/css2?family=Jua&family=Gothic+A1:wght@400;500;700;800;900&display=swap"
+      rel="stylesheet"
+    />
+    <link rel="stylesheet" href="/src/styles.css" />
+  </head>
+  <body>
+    <div id="app">
+      <div id="stage"></div>
+      <div id="ui"></div>
+      <div id="loading">불러오는 중…</div>
+    </div>
+    <script>
+      // JS 번들(수 MB)을 받기 전에 저장된 테마의 정지 이미지를 먼저 깐다.
+      // 배경 영상은 Backdrop.ts가 그 위에 얹는다.
+      (function () {
+        var theme = '01-arcade';
+        try {
+          var s = JSON.parse(localStorage.getItem('bowling3d.settings.v2') || '{}');
+          if (/^0[1-6]-[a-z]+$/.test(s.theme)) theme = s.theme;
+        } catch (e) {}
+        var o = innerHeight > innerWidth ? 'portrait' : 'landscape';
+        var url = 'backgrounds/' + o + '/posters/' + theme + '.webp';
+        document.getElementById('app').style.background =
+          '#2a1f5c url("' + url + '") 50% 46% / cover no-repeat';
+      })();
+    </script>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

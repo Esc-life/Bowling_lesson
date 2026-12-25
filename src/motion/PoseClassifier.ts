@@ -35,6 +35,9 @@ type TmModel = {
   dispose(): void;
 };
 
+/** 인터넷이 없거나 느려서 난 실패. 조금 뒤에 다시 하면 될 수 있다 */
+export class ConnectionError extends Error {}
+
 /** 관절 인식 부품(PoseNet)을 받는 데 기다려 줄 시간 (ms). 학교 와이파이를 생각해 넉넉히 */
 const POSENET_TIMEOUT_MS = 60_000;
 const FILE_TIMEOUT_MS = 30_000;
@@ -73,7 +76,7 @@ export class TeachableClassifier implements PoseClassifier {
     const weights = await fetchModelFile(new URL(weightsPath, folderUrl));
 
     const tmPose = await import('@teachablemachine/pose').catch(() => {
-      throw new Error('게임 파일을 다 받지 못했어요. 인터넷을 확인하고 새로고침(Ctrl+Shift+R)해 주세요');
+      throw new ConnectionError('게임 파일을 다 받지 못했어요. 인터넷을 확인하고 새로고침(Ctrl+Shift+R)해 주세요');
     });
     const model = (await withTimeout(
       tmPose.loadFromFiles(
@@ -84,7 +87,7 @@ export class TeachableClassifier implements PoseClassifier {
       POSENET_TIMEOUT_MS,
     ).catch((e: unknown) => {
       console.error('[동작 인식] 모델 준비 실패', e);
-      throw new Error(
+      throw new ConnectionError(
         '관절 인식 부품을 받지 못했어요. 인터넷이 느리거나 storage.googleapis.com이 막혀 있을 수 있어요. 잠시 뒤 다시 시도해 주세요',
       );
     })) as unknown as TmModel;
@@ -111,20 +114,23 @@ export class TeachableClassifier implements PoseClassifier {
 
 async function fetchModelFile(url: URL): Promise<Blob> {
   let res: Response;
+  let body: Blob;
   try {
     // no-cache = 바뀌었는지 서버에 꼭 물어본다. 안 바뀌었으면 저장된 파일을 쓴다
     res = await fetch(url, { cache: 'no-cache', signal: AbortSignal.timeout(FILE_TIMEOUT_MS) });
+    body = await res.blob();
   } catch {
-    throw new Error(`모델 파일을 받지 못했어요. 인터넷 연결을 확인하고, 학교에서 ${url.host}이(가) 막혀 있지 않은지 봐 주세요`);
-  }
-  if (!res.ok) {
-    throw new Error(
-      res.status === 404
-        ? '이 링크에 모델이 없어요. Teachable Machine에서 모델을 업로드하고 나온 공유 링크가 맞는지 확인해 주세요'
-        : `모델 파일을 받지 못했어요 (서버 응답 ${res.status}). 잠시 뒤 다시 시도해 주세요`,
+    throw new ConnectionError(
+      `모델 파일을 받지 못했어요. 인터넷 연결을 확인하고, 학교에서 ${url.host}이(가) 막혀 있지 않은지 봐 주세요`,
     );
   }
-  return res.blob();
+  if (res.status === 404) {
+    throw new Error('이 링크에 모델이 없어요. Teachable Machine에서 모델을 업로드하고 나온 공유 링크가 맞는지 확인해 주세요');
+  }
+  if (!res.ok) {
+    throw new ConnectionError(`모델 파일을 받지 못했어요 (서버 응답 ${res.status}). 잠시 뒤 다시 시도해 주세요`);
+  }
+  return body;
 }
 
 const NOT_POSE_MODEL =

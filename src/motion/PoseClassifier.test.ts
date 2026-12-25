@@ -1,7 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { Handedness } from '../rules/pinLayout';
 import { MotionMachine, type MotionEvent } from './MotionMachine';
-import { readLabels, readWeightsPath, simulatePose } from './PoseClassifier';
+import { ConnectionError, readLabels, readWeightsPath, simulatePose, TeachableClassifier } from './PoseClassifier';
 
 describe('readLabels', () => {
   it('포즈 모델이면 클래스 이름을 돌려준다', () => {
@@ -28,6 +28,42 @@ describe('readWeightsPath', () => {
   it('모양이 다르면 거절한다', () => {
     expect(() => readWeightsPath('{}')).toThrow();
     expect(() => readWeightsPath(JSON.stringify({ weightsManifest: [{ paths: ['a', 'b'] }] }))).toThrow();
+  });
+});
+
+describe('모델 받기에 실패했을 때', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** 모델 서버가 이렇게 답할 때 나는 오류 */
+  async function failure(answer: () => Promise<Response>): Promise<Error> {
+    vi.stubGlobal('fetch', answer);
+    return TeachableClassifier.load('https://teachablemachine.withgoogle.com/models/abc/').then(
+      () => expect.unreachable(),
+      (e: Error) => e,
+    );
+  }
+
+  it('인터넷 탓이면 다시 해 볼 수 있다고 알린다', async () => {
+    const offline = await failure(() => Promise.reject(new TypeError('Failed to fetch')));
+    expect(offline).toBeInstanceOf(ConnectionError);
+    expect(offline.message).toContain('인터넷 연결을 확인');
+
+    const busy = await failure(async () => new Response('', { status: 503 }));
+    expect(busy).toBeInstanceOf(ConnectionError);
+    expect(busy.message).toContain('503');
+  });
+
+  it('받는 도중에 끊겨도 우리말로 알린다', async () => {
+    const cut = new ReadableStream({ start: (c) => c.error(new TypeError('network error')) });
+    const e = await failure(async () => new Response(cut));
+    expect(e).toBeInstanceOf(ConnectionError);
+    expect(e.message).toContain('인터넷 연결을 확인');
+  });
+
+  it('링크가 틀린 것은 다시 해도 소용없다', async () => {
+    const e = await failure(async () => new Response('Not Found', { status: 404 }));
+    expect(e).not.toBeInstanceOf(ConnectionError);
+    expect(e.message).toContain('이 링크에 모델이 없어요');
   });
 });
 

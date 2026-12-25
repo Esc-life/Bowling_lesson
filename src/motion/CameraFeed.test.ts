@@ -28,6 +28,21 @@ describe('findCamera', () => {
 });
 
 describe('describeCameraError', () => {
+  /** 앱으로 설치해 연 창인가, 브라우저 탭인가 */
+  const openedAs = (mode: 'browser' | 'standalone'): void => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query === `(display-mode: ${mode})` }));
+  };
+  beforeEach(() => openedAs('browser'));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it('앱 창에는 주소창이 없으니 앱 메뉴를 알려 준다', () => {
+    const blocked = new DOMException('Permission denied', 'NotAllowedError');
+    expect(describeCameraError(blocked)).toContain('주소창');
+    openedAs('standalone');
+    expect(describeCameraError(blocked)).toContain('앱 정보');
+    expect(describeCameraError(blocked)).not.toContain('주소창');
+  });
+
   it('할 일을 알려 준다', () => {
     expect(describeCameraError(new DOMException('Permission denied', 'NotAllowedError'))).toContain('허용');
     expect(describeCameraError(new DOMException('Permission denied by system', 'NotAllowedError'))).toContain('윈도우 설정');

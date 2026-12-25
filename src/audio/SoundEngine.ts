@@ -6,8 +6,9 @@
  * 없고, 물리 값(속도 등)에 그대로 반응하는 소리를 만들기도 더 쉽다.
  *
  * 브라우저는 사용자 제스처 전에는 오디오 재생을 막는다. main.ts가 첫
- * pointerdown/keydown에서 한 번 unlock()을 부른다 — 그 전에 재생 요청이 와도
- * (예: 딥링크로 열리자마자 재생되는 시연) 조용히 무시된다.
+ * pointerdown에서 한 번 unlock()을 부른다 — 그 전에 재생 요청이 와도
+ * (예: 화면을 한 번도 안 누르고 몸으로만 던질 때) 조용히 무시된다.
+ * 앱으로 설치해 연 창에서는 막지 않으므로 처음부터 소리가 난다.
  */
 
 import { settings } from '../settings';
@@ -26,6 +27,8 @@ function ensureContext(): AudioContext | null {
     master.gain.value = 0.6;
     master.connect(ctx.destination);
   }
+  // 막혀 있었으면 다시 청한다. 그사이 화면을 눌렀다면 풀린다
+  if (ctx.state === 'suspended') void ctx.resume();
   return ctx;
 }
 
@@ -40,8 +43,12 @@ function getNoiseBuffer(context: AudioContext): AudioBuffer {
   return buffer;
 }
 
+/**
+ * 지금 소리를 낼 수 있는가. 브라우저가 막고 있는 동안 예약한 소리는 사라지지 않고
+ * 쌓였다가 풀리는 순간 한꺼번에 터지므로, 그동안은 아예 만들지 않는다.
+ */
 function enabled(): boolean {
-  return settings.value.soundOn;
+  return settings.value.soundOn && ctx?.state === 'running';
 }
 
 // ---------------------------------------------------------------- 핀 충돌
@@ -199,9 +206,7 @@ function spare(): void {
 
 /** 브라우저의 자동재생 제한을 푼다. 첫 사용자 제스처 핸들러에서 한 번 부르면 된다 */
 function unlock(): void {
-  const context = ensureContext();
-  if (context === null) return;
-  if (context.state === 'suspended') void context.resume();
+  ensureContext();
 }
 
 export const Sound = {

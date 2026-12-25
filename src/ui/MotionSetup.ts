@@ -31,7 +31,7 @@ import { parseModelUrl } from '../motion/modelUrl';
 import { loadMotionConfig, saveMotionConfig, tuningFor, type MotionConfig, type Sensitivity } from '../motion/MotionConfig';
 import type { LiveReading, MonitorInfo, MotionController } from '../motion/MotionController';
 import { Hold, topClass } from '../motion/MotionMachine';
-import { SimClassifier, TeachableClassifier } from '../motion/PoseClassifier';
+import { ConnectionError, SimClassifier, TeachableClassifier } from '../motion/PoseClassifier';
 import { handleModalNav, modalBar, modalNav } from './ModalNav';
 import { MotionView } from './MotionView';
 
@@ -42,12 +42,18 @@ export type MotionSetupCallbacks = {
   onStopped: () => void;
 };
 
-/** ok = 됐다, warn = 되지만 한 번 볼 것이 있다, bad = 안 된다 */
-type Item = { state: 'idle' | 'busy' | 'ok' | 'warn' | 'bad'; note: string };
+/**
+ * ok = 됐다, warn = 되지만 한 번 볼 것이 있다, bad = 안 된다.
+ * retry = 손대지 않아도 조금 뒤에 다시 하면 될 수 있는 bad
+ */
+type Item = { state: 'idle' | 'busy' | 'ok' | 'warn' | 'bad'; note: string; retry?: boolean };
 
 const IDLE: Item = { state: 'idle', note: '' };
 const CAMERA_ON: Item = { state: 'ok', note: '카메라가 켜졌어요' };
 const NO_MODEL: Item = { state: 'idle', note: '모델이 아직 없으면 학생들과 먼저 만들어야 해요 (처음 한 번)' };
+
+/** 저절로 시작하려다 막히면 이만큼 뒤에 다시 해 본다 (ms) */
+const RETRY_MS = 5000;
 
 /** 이보다 느리면 빠른 스윙을 놓치기 쉽다 (초당 인식 횟수) */
 const SLOW_FPS = 8;
@@ -104,6 +110,7 @@ export class MotionSetup {
 
   /** 다 되면 저절로 시작한다 (체험실 모드로 들어올 때) */
   private autoStarting = false;
+  private retryTimer = 0;
   private cameraTask = 0;
   private modelTask = 0;
   /** 마지막으로 불러오기를 시도한 입력칸의 글 — 같은 글로 두 번 받지 않는다 */
@@ -228,11 +235,7 @@ export class MotionSetup {
       this.autoStarting = false;
       this.requestModel();
     });
-    navigator.mediaDevices?.addEventListener('devicechange', () => {
-      // 꽂고 뺄 때 신호가 여러 번 온다. 잠잠해진 뒤 한 번만 본다
-      window.clearTimeout(this.deviceTimer);
-      this.deviceTimer = window.setTimeout(() => void this.onDevicesChanged(), 600);
-    });
+    navigator.mediaDevices?.addEventListener('devicechange', () => this.checkDevicesSoon());
   }
 
   show(): void {
@@ -295,9 +298,21 @@ export class MotionSetup {
     this.maybeAutoStart();
   }
 
+  /** 카메라나 모델이 되거나 안 될 때마다 부른다 */
   private maybeAutoStart(): void {
+    window.clearTimeout(this.retryTimer);
     if (!this.autoStarting) return;
-    if (this.camera.state === 'ok' && isUsable(this.model)) this.start();
+    if (this.camera.state === 'ok' && isUsable(this.model)) {
+      this.start();
+      return;
+    }
+    // 컴퓨터를 막 켰으면 인터넷이나 카메라가 조금 늦게 잡힌다. 사람이 손대지 않아도 되게 다시 해 본다
+    if (this.camera.retry !== true && this.model.retry !== true) return;
+    this.retryTimer = window.setTimeout(() => {
+      if (!this.autoStarting) return;
+      if (this.camera.retry === true) void this.openCamera();
+      if (this.model.retry === true) this.requestModel();
+    }, RETRY_MS);
   }
 
   private start(): void {
@@ -326,7 +341,9 @@ export class MotionSetup {
       next = await this.tryCamera(choice);
     } catch (e) {
       if (e instanceof CameraSupersededError) return;
-      next = { state: 'bad', note: describeCameraError(e) };
+      // 사람이 막아 둔 것은 다시 물어도 소용없다. 자꾸 물으면 브라우저가 아예 차단해 버린다
+      const blocked = e instanceof DOMException && e.name === 'NotAllowedError';
+      next = { state: 'bad', note: describeCameraError(e), retry: !blocked };
     }
     const cameras = await listCameras().catch(() => []);
     if (task !== this.cameraTask) return;
@@ -358,8 +375,19 @@ export class MotionSetup {
     saveMotionConfig(this.config);
   }
 
+  /** 꽂고 뺄 때 신호가 여러 번 온다. 잠잠해진 뒤 한 번만 본다 */
+  private checkDevicesSoon(): void {
+    window.clearTimeout(this.deviceTimer);
+    this.deviceTimer = window.setTimeout(() => void this.onDevicesChanged(), 600);
+  }
+
   private async onDevicesChanged(): Promise<void> {
-    if (this.element.hidden || this.camera.state === 'busy') return;
+    if (this.element.hidden) return;
+    if (this.camera.state === 'busy') {
+      // 다른 카메라를 켜는 사이에 쓰던 것이 꽂혔을 수 있다. 다 켠 뒤에 다시 본다
+      this.checkDevicesSoon();
+      return;
+    }
     this.cameras = await listCameras().catch(() => this.cameras);
     const saved = { deviceId: this.config.deviceId, label: this.config.deviceLabel };
     const savedIsBack = this.camera.state === 'warn' && findCamera(this.cameras, saved) !== null;
@@ -411,9 +439,12 @@ export class MotionSetup {
       this.useModel(classifier, url);
     } catch (e) {
       if (task !== this.modelTask) return;
-      this.model = { state: 'bad', note: e instanceof Error ? e.message : String(e) };
+      this.model = {
+        state: 'bad',
+        note: e instanceof Error ? e.message : String(e),
+        retry: e instanceof ConnectionError,
+      };
       this.refresh();
-      return;
     }
     this.maybeAutoStart();
   }
@@ -575,6 +606,7 @@ export class MotionSetup {
   }
 
   private hint(ready: boolean, cameraReady: boolean): string {
+    if (this.autoStarting && this.model.retry === true) return '인터넷이 연결되면 저절로 시작해요';
     if (this.autoStarting && this.camera.state !== 'warn' && this.model.state !== 'bad') {
       return cameraReady || this.camera.state === 'busy'
         ? '저장된 설정으로 준비하고 있어요. 다 되면 저절로 시작해요'

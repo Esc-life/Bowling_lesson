@@ -11,14 +11,19 @@
  *   ?player=민준  플레이어 선택 화면을 건너뛴다 (수업 시연용)
  *   ?lesson=B3    해당 레슨을 바로 연다 (수업 딥링크)
  *   ?area=D       영역 메뉴를 해당 영역이 강조된 채로 연다
- *   ?mode=motion  첫 화면(모드 고르기)을 건너뛰고 체험실 모드로 (체험실 PC 즐겨찾기용)
- *                 ?frames=2 로 한 사람당 프레임 수를 정한다 (기본 3)
+ *   ?mode=motion  첫 화면(모드 고르기)을 건너뛰고 체험실 모드로
+ *                 ?frames=2 로 한 사람당 프레임 수를 정한다 (없으면 이 PC에서 마지막으로 고른 수)
+ *
+ * motion.html은 ?mode=motion과 같은 화면을 여는 전용 주소다. 앱으로 설치해 두고
+ * 체험실 PC가 켜질 때 저절로 뜨게 하는 데 쓴다. 인터넷 없이도 켜진다(app/offline.ts).
  *
  * ?player= 없이 ?lesson=/?area=만 들어오면 시연 모드로 열린다 — 화면은
  * 다 돌아가지만 진행률을 저장하지 않는다. 누가 보는지 모르는 채로 저장하면
  * 애먼 학생의 진도가 링크 한 번에 바뀌기 때문이다.
  */
 
+import { keepForOffline } from './app/offline';
+import { keepScreenOn } from './app/keepScreenOn';
 import { Sound } from './audio/SoundEngine';
 import { OnlineMatchController } from './net/OnlineMatchController';
 import type { RoomChannel } from './net/RoomChannel';
@@ -53,6 +58,8 @@ import type { AreaId } from './tutorial/types';
 
 const params = new URLSearchParams(location.search);
 const debugMode = params.get('debug') === '1';
+/** 동작 인식 전용 주소(motion.html)로 들어왔는가 */
+const isMotionPage = document.documentElement.dataset['mode'] === 'motion';
 
 function isTyping(target: EventTarget | null): boolean {
   return target instanceof HTMLElement && target.closest('input, textarea, select') !== null;
@@ -68,6 +75,7 @@ async function main(): Promise<void> {
   const stage = must('stage');
   const ui = must('ui');
   const loading = must('loading');
+  if (isMotionPage) keepForOffline();
 
   loading.classList.remove('is-hidden');
   loading.textContent = '볼링장을 만드는 중…';
@@ -321,6 +329,8 @@ async function main(): Promise<void> {
     scoreboard.element.classList.remove('is-hidden');
     beginVisitor('right');
     motionSetup.autoStart();
+    // 몸으로만 던지면 화면을 누를 일이 없다. 앱 창에서는 누르지 않아도 소리가 나므로 미리 켜 둔다
+    Sound.unlock();
   }
 
   /** 체험실 모드를 끝내고 카메라를 내려놓는다 */
@@ -526,6 +536,7 @@ async function main(): Promise<void> {
     hud.setPower(game.input.state.power, game.input.state.active);
     scoreboard.renderMatch(game.match);
     syncHomeButton();
+    keepScreenOn(motion.isRunning);
 
     const aiming = machine.phase === 'aiming' && !game.match.isMatchOver;
     if (experience !== null) {
@@ -710,8 +721,12 @@ async function main(): Promise<void> {
     }
   } else if (resolved === null) {
     // 첫 화면: 동작 인식(체험실)이냐 마우스(교실)냐
-    if (params.get('mode') === 'motion') startExperience(params.get('frames') === '2' ? 2 : 3);
-    else modalNav.open(modeSelect);
+    if (isMotionPage || params.get('mode') === 'motion') {
+      const asked = params.get('frames');
+      startExperience(asked === '2' ? 2 : asked === '3' ? 3 : modeSelect.chosenFrames);
+    } else {
+      modalNav.open(modeSelect);
+    }
   } else {
     onPlayerReady();
   }

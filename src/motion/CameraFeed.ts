@@ -40,8 +40,12 @@ export function describeCameraError(e: unknown): string {
   if (e instanceof DOMException) {
     switch (e.name) {
       case 'NotAllowedError':
-        return /system/i.test(e.message)
-          ? '컴퓨터 설정에서 카메라가 막혀 있어요. 윈도우 설정 → 개인 정보 → 카메라에서 켜 주세요'
+        if (/system/i.test(e.message)) {
+          return '컴퓨터 설정에서 카메라가 막혀 있어요. 윈도우 설정 → 개인 정보 → 카메라에서 켜 주세요';
+        }
+        // 앱으로 설치해 연 창에는 주소창이 없다
+        return isAppWindow()
+          ? '카메라 사용이 막혀 있어요. 창 오른쪽 위 ⋮ → "앱 정보"에서 카메라를 켠 뒤 다시 켜 주세요'
           : '카메라 사용이 막혀 있어요. 주소창의 카메라(또는 자물쇠) 아이콘을 눌러 "허용"으로 바꾼 뒤 다시 켜 주세요';
       case 'NotFoundError':
       case 'OverconstrainedError':
@@ -52,6 +56,10 @@ export function describeCameraError(e: unknown): string {
     }
   }
   return e instanceof Error ? e.message : String(e);
+}
+
+function isAppWindow(): boolean {
+  return !matchMedia('(display-mode: browser)').matches;
 }
 
 function mediaDevices(): MediaDevices {

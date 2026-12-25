@@ -42,6 +42,11 @@ export class ModeSelect {
     this.element.hidden = true;
   }
 
+  /** 이 PC에서 마지막으로 고른 한 사람당 프레임 수 */
+  get chosenFrames(): ExperienceFrames {
+    return this.frames;
+  }
+
   /** 주소(?frames=2)로 정해 들어온 프레임 수를 다음에 이 창을 열 때도 골라 둔다 */
   setFrames(frames: ExperienceFrames): void {
     this.frames = frames;

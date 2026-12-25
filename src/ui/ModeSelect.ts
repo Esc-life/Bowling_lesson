@@ -42,6 +42,11 @@ export class ModeSelect {
     this.element.hidden = true;
   }
 
+  /** 주소(?frames=2)로 정해 들어온 프레임 수를 다음에 이 창을 열 때도 골라 둔다 */
+  setFrames(frames: ExperienceFrames): void {
+    this.frames = frames;
+  }
+
   private render(): void {
     const frameBtn = (n: ExperienceFrames): string =>
       `<button type="button" class="pin-toggle mode-frames${this.frames === n ? ' is-on' : ''}"

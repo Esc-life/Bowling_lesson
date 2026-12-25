@@ -217,6 +217,15 @@ describe('FrameMachine — 문구', () => {
     expect(r.message).toContain('떨어져');
   });
 
+  it('프레임의 마지막 공이었으면 남은 핀을 맞히라고 하지 않는다', () => {
+    const m = new FrameMachine();
+    leave(m, [4, 7, 10]);
+    const r = leave(m, [7, 10]);
+    expect(r.leftSplit).toBe(true);
+    expect(r.frameCompleted).toBe(true);
+    expect(r.message).toBeNull();
+  });
+
   it('한 개도 못 맞히면 격려 문구가 나온다', () => {
     const m = new FrameMachine();
     const r = leave(m, [...ALL_PINS]);

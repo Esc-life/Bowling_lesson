@@ -54,6 +54,10 @@ import type { AreaId } from './tutorial/types';
 const params = new URLSearchParams(location.search);
 const debugMode = params.get('debug') === '1';
 
+function isTyping(target: EventTarget | null): boolean {
+  return target instanceof HTMLElement && target.closest('input, textarea, select') !== null;
+}
+
 function must<T extends HTMLElement>(id: string): T {
   const el = document.getElementById(id);
   if (el === null) throw new Error(`#${id} 요소를 찾을 수 없습니다.`);
@@ -107,33 +111,27 @@ async function main(): Promise<void> {
   ui.appendChild(scoreboard.element);
   ui.appendChild(observe.element);
 
-  // ---- 동작 인식 (웹캠 2대 + Teachable Machine) ----
+  // ---- 동작 인식 (웹캠 1대 + Teachable Machine) ----
   // 어느 모드에서든 겹쳐 돈다. 던져도 되는 순간은 게임이 정하고, 컨트롤러는
   // 그 순간에만 카메라를 본다. 마우스·터치 입력은 그대로 살아 있다.
-  const motionHud = new MotionHud(() => modalNav.open(motionSetup));
-  const motion = new MotionController(game, {
-    onStatus: (status) => {
-      motionHud.update(status);
-      // 다음 사람이 준비 자세로 위치를 고정하면 안내 카드를 치운다
-      if (experience !== null && status.phase === 'side') experienceScreen.hideNext();
+  const motion = new MotionController(
+    game,
+    {
+      onStatus: (status) => motionHud.update(status, motion.machine.tuning.zoneDeadzone),
+      onReset: (reason) => hud.showBanner(reason, 2600),
     },
-    onReset: (reason) => hud.showBanner(reason, 2600),
-  });
+    // 메뉴나 로그인 창이 떠 있는 동안 뒤에서 공이 굴러가면 안 된다
+    () => ui.querySelector('.overlay:not([hidden])') !== null,
+  );
+  const motionHud = new MotionHud(motion.feed, () => modalNav.open(motionSetup));
   const motionSetup = new MotionSetup(motion, {
     onStarted: () => {
-      motionSetup.hide();
-      modalNav.forget(motionSetup);
-      motionHud.attachFeeds(motion.feeds);
       motionHud.show();
       refresh();
     },
     onStopped: () => {
       motionHud.hide();
       refresh();
-    },
-    onClose: () => {
-      motionSetup.hide();
-      if (motion.isRunning) motionHud.attachFeeds(motion.feeds);
     },
   });
   ui.appendChild(motionHud.element);
@@ -156,7 +154,7 @@ async function main(): Promise<void> {
       }
       items.push(
         { id: 'theme', icon: '🎨', name: '배경 고르기', desc: '볼링장 뒤 움직이는 배경을 바꿔요' },
-        { id: 'motion', icon: '📷', name: '동작 인식 설정', desc: '카메라 2대와 Teachable Machine 모델 (선생님용)' },
+        { id: 'motion', icon: '📷', name: '동작 인식 설정', desc: '카메라와 Teachable Machine 모델 (선생님용)' },
       );
       return items;
     },
@@ -186,6 +184,10 @@ async function main(): Promise<void> {
 
   /** 체험실(동작 인식 순환) 모드면 그 세션. 교실(마우스) 모드면 null */
   let experience: ExperienceSession | null = null;
+  /** 첫 화면에 다녀와도 순번과 오늘 순위가 이어지게, 마지막 세션을 들고 있는다 */
+  let lastExperience: ExperienceSession | null = null;
+  /** 마지막 공의 배너를 보여 준 뒤 결과 화면을 띄우는 타이머 */
+  let resultTimer = 0;
   const experienceScreen = new ExperienceScreen({
     onNext: () => {
       if (experience === null) return;
@@ -199,8 +201,9 @@ async function main(): Promise<void> {
         refresh();
       }
     },
+    onSetup: () => modalNav.open(motionSetup),
   });
-  ui.appendChild(experienceScreen.nextCard);
+  ui.appendChild(experienceScreen.card);
 
   /** 온라인 대전 중이면 방 연결과 동기화 컨트롤러. 아니면 둘 다 null */
   let onlineRoom: RoomChannel | null = null;
@@ -295,8 +298,10 @@ async function main(): Promise<void> {
   /** 체험자 한 명의 경기를 새로 세운다 */
   function beginVisitor(hand: 'right' | 'left'): void {
     if (experience === null) return;
+    window.clearTimeout(resultTimer);
     game.setMatch(soloMatch(experience.visitorName, experience.frames, hand));
-    experienceScreen.showNext(experience);
+    // 앞사람이 옮겨 둔 자리에서 시작하지 않게 가운데로 되돌린다
+    game.setStartX(0);
     refresh();
   }
 
@@ -309,18 +314,26 @@ async function main(): Promise<void> {
     practice = null;
     tutorial.closeAll();
     picker.hide();
-    experience = new ExperienceSession(frames);
+    // 프레임 수가 다르면 앞의 점수와 견줄 수 없으니 새로 센다
+    if (lastExperience?.frames !== frames) lastExperience = new ExperienceSession(frames);
+    experience = lastExperience;
+    modeSelect.setFrames(frames);
     scoreboard.element.classList.remove('is-hidden');
     beginVisitor('right');
-    void motionSetup.tryAutoStart();
+    motionSetup.autoStart();
   }
 
   /** 체험실 모드를 끝내고 카메라를 내려놓는다 */
   function endExperience(): void {
     if (experience === null) return;
+    // 점수까지 난 사람은 끝난 것이다. 돌아오면 다음 사람부터
+    if (game.match.isMatchOver) experience.next();
     experience = null;
+    window.clearTimeout(resultTimer);
     experienceScreen.hideAll();
-    motion.dispose();
+    modalNav.close(motionSetup);
+    motion.stop();
+    motion.closeCamera();
     motionHud.hide();
   }
 
@@ -408,6 +421,10 @@ async function main(): Promise<void> {
   }
 
   function restart(): void {
+    if (experience !== null) {
+      beginVisitor(game.match.active.handedness);
+      return;
+    }
     practice?.reset();
     game.restart();
   }
@@ -503,13 +520,24 @@ async function main(): Promise<void> {
 
   const refresh = (): void => {
     const machine = game.machine;
-    hud.setFrame(machine.currentFrame, machine.ballInFrame);
+    // 끝난 뒤에는 다음 공이 없다. 마지막 공 표시를 그대로 둔다
+    if (!machine.isGameOver) hud.setFrame(machine.currentFrame, machine.ballInFrame);
     hud.setPosition(game.currentBoard);
     hud.setPower(game.input.state.power, game.input.state.active);
     scoreboard.renderMatch(game.match);
     syncHomeButton();
 
-    if (experience !== null && machine.phase === 'aiming' && !game.match.isMatchOver) {
+    const aiming = machine.phase === 'aiming' && !game.match.isMatchOver;
+    if (experience !== null) {
+      experienceScreen.syncCard(experience, {
+        hand: game.match.active.handedness,
+        motionOn: motion.isRunning,
+        aiming,
+        fresh: machine.lastResult === null,
+      });
+    }
+
+    if (experience !== null && aiming && motion.isRunning) {
       hud.setHint(`${experience.visitorName} · 준비 → 백스윙 → 팔로스루 순서로 던져요`);
     } else if (practice !== null) {
       hud.setHint(`연습 중이에요. ${practice.throws}번 던졌어요`);
@@ -565,19 +593,15 @@ async function main(): Promise<void> {
       refresh();
       if (suppressBanner) return;
 
-      if (experience !== null) {
-        experienceScreen.hideNext();
-        if (result.matchOver) {
-          // 마지막 공의 "스트라이크!" 같은 배너를 잠깐 보여 준 뒤 결과 화면으로
-          const session = experience;
-          const score = game.match.ranking[0]?.total ?? 0;
-          const rank = session.record(score);
-          if (result.message !== null) hud.showBanner(result.message);
-          window.setTimeout(() => {
-            if (experience === session) experienceScreen.showResult(session, score, rank);
-          }, 2200);
-          return;
-        }
+      if (experience !== null && result.matchOver) {
+        // 마지막 공의 "스트라이크!" 같은 배너를 잠깐 보여 준 뒤 결과 화면으로
+        const session = experience;
+        const score = game.match.ranking[0]?.total ?? 0;
+        const rank = session.record(score);
+        if (result.message !== null) hud.showBanner(result.message);
+        window.clearTimeout(resultTimer);
+        resultTimer = window.setTimeout(() => experienceScreen.showResult(session, score, rank), 2200);
+        return;
       }
 
       if (result.matchOver) {
@@ -615,6 +639,8 @@ async function main(): Promise<void> {
   // ---- 키보드 ----
   window.addEventListener('keydown', (e) => {
     if (e.repeat) return;
+    // 이름이나 링크를 치는 중이거나 Ctrl+R 같은 브라우저 단축키면 게임이 끼어들지 않는다
+    if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
 
     switch (e.key) {
       case 'ArrowLeft':

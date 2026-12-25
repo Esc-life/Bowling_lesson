@@ -158,7 +158,7 @@ export class FrameMachine {
       fullRackReset,
       frameCompleted: fullRackReset || gameOver,
       gameOver,
-      message: buildMessage(isStrike, isSpare, knockedPins.length, remaining),
+      message: buildMessage(isStrike, isSpare, knockedPins.length, nextStanding),
     };
 
     this._standing = nextStanding;
@@ -197,11 +197,12 @@ function buildMessage(
   isStrike: boolean,
   isSpare: boolean,
   knocked: number,
-  remaining: readonly PinNumber[],
+  /** 다음 공으로 맞힐 핀. 프레임이 끝났으면 새로 세운 10개다 */
+  nextStanding: readonly PinNumber[],
 ): string | null {
   if (isStrike) return '스트라이크!';
   if (isSpare) return '스페어!';
   if (knocked === 0) return '아쉬워요. 다시 해 볼까요?';
-  if (isSplit(remaining)) return '핀이 떨어져 있어요. 하나라도 맞혀 봐요!';
+  if (isSplit(nextStanding)) return '핀이 떨어져 있어요. 하나라도 맞혀 봐요!';
   return null;
 }

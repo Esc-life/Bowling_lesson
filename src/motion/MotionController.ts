@@ -1,215 +1,293 @@
 /**
  * 동작 인식 ↔ 게임 연결.
  *
- * 카메라 두 대를 열어 두고, MotionMachine이 지금 필요하다고 하는 카메라
- * 한 대의 장면만 분류기에 넣는다. 추론은 항상 한 대분만 돌므로 교실 PC가
- * 느려도 버틴다. 카메라를 껐다 켜면 1초쯤 걸리므로 두 대 다 켜 둔 채
- * 입력만 바꾼다.
+ * 카메라 한 대의 장면을 분류기에 넣고, MotionMachine이 내놓는 사건(한 칸 이동,
+ * 던지기)을 게임에 전한다. 던질 수 없는 동안(공이 굴러가거나 남의 차례)은
+ * 추론을 쉬어 교실 PC의 부담을 던다.
  *
  * 게임과는 '조준 중인가'를 매 장면 확인하는 식으로만 맞물린다. 자유 연습,
  * 같은 기기 대전, 온라인 대전(내 차례일 때만), 레슨 드릴 어디서든 그대로
  * 돌아간다 — 각 모드가 이미 input.enabled로 던져도 되는 순간을 정해 두었다.
+ *
+ * 설정 창이 열려 있는 동안은 '살펴보기'로 바뀐다. 인식 결과를 창에 보여 주기만
+ * 하고 게임은 건드리지 않는다 — 자세를 시험하다 공이 굴러가면 안 된다.
  */
 
 import { LANE } from '../config';
 import type { Game } from '../core/Game';
-import { CameraFeed } from './CameraFeed';
+import { TimeoutError, withTimeout } from '../util/timeout';
+import { CameraFeed, type CameraChoice, type CameraInfo } from './CameraFeed';
 import { bodyCenterX } from './geometry';
-import { MotionMachine, type MotionEvent, type MotionSnapshot } from './MotionMachine';
-import type { MotionConfig } from './MotionConfig';
-import type { PoseClassifier } from './PoseClassifier';
-import type { CameraRole, PoseFrame } from './types';
+import type { MotionLabels } from './labels';
+import { MotionMachine, type MotionEvent, type MotionReading, type MotionSnapshot } from './MotionMachine';
+import { tuningFor, type MotionConfig } from './MotionConfig';
+import type { PoseClassifier, PoseEstimate } from './PoseClassifier';
+import type { ClassScore, PoseFrame } from './types';
+
+/** 끊긴 카메라를 다시 이어 보는 간격 (ms) */
+const RECONNECT_MS = 2000;
+/** 추론이 이만큼 거푸 실패하면 그래픽 장치가 멈춘 것이다 (노트북 절전에서 깨어난 뒤 등) */
+const MAX_FAILURES = 5;
+/** 추론 하나가 이만큼 지나도 안 끝나면 한 번으로도 멈춘 것으로 본다 (ms) */
+const STUCK_MS = 10_000;
+
+/** 사람이 손봐야 하는 문제. camera = 선이 빠짐, engine = 새로고침이 필요함 */
+export type MotionTrouble = 'camera' | 'engine' | null;
 
 export type MotionStatus = MotionSnapshot & {
   running: boolean;
+  /** 카메라 대신 키보드로 시험하는 중인가 */
+  keyboard: boolean;
+  trouble: MotionTrouble;
   /** 지난 투구의 파워 (없으면 null) */
   lastPower: number | null;
+};
+
+/** 지금 장면 하나의 인식 결과 */
+export type LiveReading = MotionReading & {
+  classes: readonly ClassScore[];
+  /** 몸 중심 x (0~1). 사람이 안 보이면 null */
+  bodyX: number | null;
   /** 초당 인식 횟수 */
   fps: number;
+  t: number;
 };
+
+/** 설정 창에 보내는 소식. 모델이 아직 없거나 카메라가 끊겼으면 reading은 null */
+export type MonitorInfo = { trouble: MotionTrouble; reading: LiveReading | null };
 
 export type MotionListeners = {
   onStatus: (status: MotionStatus) => void;
-  /** 순서가 틀렸거나 시간이 지나 처음으로 돌아갔을 때 */
+  /** 시간이 지나 처음으로 돌아갔을 때 */
   onReset: (reason: string) => void;
 };
 
 export class MotionController {
   readonly machine = new MotionMachine();
-  readonly feeds: Record<CameraRole, CameraFeed> = {
-    front: new CameraFeed(),
-    side: new CameraFeed(),
-  };
-  private classifiers: Record<CameraRole, PoseClassifier> | null = null;
+  readonly feed = new CameraFeed();
+  private classifier: PoseClassifier | null = null;
 
   private running = false;
-  private loopToken = 0;
+  private looping = false;
+  private monitor: ((info: MonitorInfo) => void) | null = null;
+
+  /** 마지막으로 열린 카메라 — 선이 빠졌다 돌아오면 이걸 다시 연다 */
+  private camera: CameraInfo | null = null;
+  private opening = false;
+  private nextReconnectAt = 0;
+  private cameraLost = false;
+  private failures = 0;
+
   private lastPower: number | null = null;
   private fps = 0;
+  private frames = 0;
+  private fpsSince = 0;
 
+  /** @param isCovered 다른 창이 레인을 덮고 있는가. 그동안은 던지지 않는다 */
   constructor(
     private readonly game: Game,
     private readonly listeners: MotionListeners,
+    private readonly isCovered: () => boolean,
   ) {}
 
   get isRunning(): boolean {
     return this.running;
   }
 
+  /** 키보드 시뮬레이터로 돌고 있는가 */
+  get isKeyboard(): boolean {
+    return this.classifier !== null && !this.classifier.needsCamera;
+  }
+
   applyConfig(config: MotionConfig): void {
-    this.machine.labels = { ...config.labels };
+    this.machine.tuning = tuningFor(config.sensitivity);
     this.machine.homeX = config.homeX ?? 0.5;
   }
 
-  /**
-   * 카메라를 연다. 시뮬레이터로 시험할 때는 카메라가 없어도 되므로
-   * 열기에 실패한 쪽은 그대로 두고 오류만 모아 돌려준다.
-   */
-  async openCameras(frontId: string, sideId: string): Promise<string[]> {
-    const errors: string[] = [];
-    for (const [role, id] of [
-      ['front', frontId],
-      ['side', sideId],
-    ] as const) {
-      try {
-        await this.feeds[role].open(id);
-      } catch (e) {
-        errors.push(`${role === 'front' ? '정면' : '측면'} 카메라: ${describeError(e)}`);
-      }
+  async openCamera(choice: CameraChoice): Promise<CameraInfo> {
+    this.opening = true;
+    this.camera = null;
+    try {
+      this.camera = await this.feed.open(choice);
+      this.cameraLost = false;
+      return this.camera;
+    } finally {
+      this.opening = false;
     }
-    return errors;
   }
 
-  setClassifiers(front: PoseClassifier, side: PoseClassifier): void {
-    if (this.classifiers !== null) {
-      this.classifiers.front.dispose();
-      if (this.classifiers.side !== this.classifiers.front) this.classifiers.side.dispose();
-    }
-    this.classifiers = { front, side };
+  closeCamera(): void {
+    this.camera = null;
+    this.feed.close();
   }
 
-  get hasClassifiers(): boolean {
-    return this.classifiers !== null;
+  /** 지금 영상을 닫고 이 카메라를 기다린다. 꽂혀 있으면 곧, 아니면 꽂히는 대로 이어진다 */
+  waitForCamera(camera: CameraInfo): void {
+    this.feed.close();
+    this.camera = camera;
+    this.nextReconnectAt = 0;
   }
 
-  /**
-   * 정면 카메라로 몸 중심 x를 잠깐 재서 중앙값을 돌려준다 (위치 보정용).
-   * 관절을 한 번도 못 찾으면 null.
-   */
-  async measureFrontCenter(durationMs = 1000): Promise<number | null> {
-    const classifier = this.classifiers?.front;
-    const feed = this.feeds.front;
-    if (classifier === undefined) return null;
-    const samples: number[] = [];
-    const end = performance.now() + durationMs;
-    while (performance.now() < end) {
-      if (!feed.grab()) {
-        await sleep(50);
-        continue;
-      }
-      const est = await classifier.estimate(feed.canvas);
-      const x = bodyCenterX({ ...est, width: feed.canvas.width, height: feed.canvas.height, t: 0 });
-      if (x !== null) samples.push(x);
-    }
-    if (samples.length === 0) return null;
-    samples.sort((a, b) => a - b);
-    return samples[Math.floor(samples.length / 2)]!;
+  /** 분류기를 갈아 끼운다. 쓰던 것은 버린다 */
+  setClassifier(classifier: PoseClassifier | null): void {
+    this.classifier?.dispose();
+    this.classifier = classifier;
+    this.failures = 0;
+  }
+
+  /** 이 모델에서 준비·백스윙·팔로스루에 해당하는 클래스 이름을 알려 준다 */
+  setLabels(labels: MotionLabels): void {
+    this.machine.labels = { ...labels };
+  }
+
+  /** 살펴보기를 켠다(소식을 받을 함수) 또는 끈다(null) */
+  setMonitor(monitor: ((info: MonitorInfo) => void) | null): void {
+    this.monitor = monitor;
+    this.machine.disarm();
+    this.kick();
   }
 
   start(): void {
-    if (this.running || this.classifiers === null) return;
+    if (this.classifier === null) return;
     this.running = true;
-    this.machine.hand = this.game.match.active.handedness;
     this.machine.disarm();
-    const token = ++this.loopToken;
-    void this.loop(token);
+    this.kick();
   }
 
   stop(): void {
     this.running = false;
-    this.loopToken++;
     this.machine.disarm();
     this.emitStatus();
   }
 
-  /** 카메라·모델까지 모두 내려놓는다 */
-  dispose(): void {
-    this.stop();
-    this.feeds.front.close();
-    this.feeds.side.close();
-    if (this.classifiers !== null) {
-      this.classifiers.front.dispose();
-      if (this.classifiers.side !== this.classifiers.front) this.classifiers.side.dispose();
-      this.classifiers = null;
+  /** 도는 고리는 늘 하나다. 켜고 끄기를 빠르게 되풀이해도 추론이 겹치지 않는다 */
+  private kick(): void {
+    if (this.looping) return;
+    this.looping = true;
+    void (async () => {
+      try {
+        while (this.running || this.monitor !== null) await this.tick();
+      } finally {
+        this.looping = false;
+      }
+    })();
+  }
+
+  private async tick(): Promise<void> {
+    // 체험실에서는 경기를 세운 뒤에도 왼손·오른손을 바꿀 수 있다
+    const hand = this.game.match.active.handedness;
+    if (hand !== this.machine.hand) {
+      this.machine.hand = hand;
+      // 앞 손으로 하던 동작은 물린다
+      if (this.machine.isWatching) this.machine.arm();
+    }
+    if (this.monitor === null) this.syncWithGame();
+    const classifier = this.classifier;
+    const watching = this.monitor !== null || this.machine.isWatching;
+
+    // 공이 굴러가는 동안에도 끊긴 카메라는 미리 이어 둔다
+    const needsCamera = classifier?.needsCamera ?? true;
+    if (needsCamera && !this.feed.isLive) return this.reconnect();
+    if (classifier === null || !watching) {
+      this.cameraLost = false;
+      this.report(null);
+      return sleep(100);
+    }
+
+    if (needsCamera) {
+      const grabbed = this.feed.grab();
+      if (grabbed === 'none') return this.reconnect();
+      if (grabbed === 'same') return sleep(8);
+      this.cameraLost = false;
+    }
+    const t = performance.now();
+
+    let est: PoseEstimate;
+    try {
+      // 그래픽 장치를 잃으면(절전, 드라이버 재시작) 실패도 없이 영영 안 끝나기도 한다
+      est = await withTimeout(classifier.estimate(this.feed.canvas), STUCK_MS);
+      this.failures = 0;
+    } catch (e) {
+      // 모델을 바꾸는 사이에 돌던 추론이면 실패해도 괜찮다
+      if (this.classifier === classifier) {
+        console.error('[동작 인식] 추론 실패', e);
+        this.failures = e instanceof TimeoutError ? MAX_FAILURES : this.failures + 1;
+        this.report(null);
+      }
+      return sleep(200);
+    }
+    if (this.classifier !== classifier) return;
+    this.countFrame();
+
+    const frame: PoseFrame = { ...est, width: this.feed.canvas.width, height: this.feed.canvas.height, t };
+    if (this.monitor !== null) {
+      this.report({
+        ...this.machine.read(frame),
+        classes: est.classes,
+        bodyX: bodyCenterX(frame),
+        fps: this.fps,
+        t,
+      });
+    } else if (this.running) {
+      // 추론하는 사이 던질 수 없게 됐으면(차례가 넘어감 등) 이 장면은 버린다
+      this.syncWithGame();
+      this.handle(this.machine.push(frame));
+      this.emitStatus();
+    }
+    // 다른 일(렌더링)이 끼어들 틈을 준다
+    return sleep(0);
+  }
+
+  /** 영상이 끊겼다. 판정을 물리고, 쓰던 카메라가 돌아왔는지 가끔 열어 본다 */
+  private async reconnect(): Promise<void> {
+    if (this.machine.isWatching) this.machine.disarm();
+    const now = performance.now();
+    if (this.camera !== null && !this.opening) {
+      this.cameraLost = true;
+      if (now >= this.nextReconnectAt) {
+        this.nextReconnectAt = now + RECONNECT_MS;
+        await this.feed.open(this.camera).then(
+          () => {
+            this.cameraLost = false;
+          },
+          () => undefined,
+        );
+      }
+    }
+    this.report(null);
+    return sleep(200);
+  }
+
+  private countFrame(): void {
+    const now = performance.now();
+    // 쉬었다 돌아온 뒤의 첫 장면부터 다시 센다
+    if (now - this.fpsSince > 3000) {
+      this.fpsSince = now;
+      this.frames = 0;
+      return;
+    }
+    this.frames++;
+    if (now - this.fpsSince >= 1000) {
+      this.fps = (this.frames * 1000) / (now - this.fpsSince);
+      this.frames = 0;
+      this.fpsSince = now;
     }
   }
 
   private canThrowNow(): boolean {
-    return this.game.machine.phase === 'aiming' && this.game.input.enabled;
-  }
-
-  private async loop(token: number): Promise<void> {
-    let frames = 0;
-    let fpsSince = performance.now();
-
-    while (this.running && token === this.loopToken) {
-      this.syncWithGame();
-
-      const role = this.machine.camera;
-      const classifier = role === null ? null : this.classifiers?.[role];
-      if (role === null || classifier === undefined || classifier === null) {
-        this.emitStatus();
-        await sleep(100);
-        continue;
-      }
-
-      const feed = this.feeds[role];
-      // 시뮬레이터는 카메라 없이도 돈다 — 빈 캔버스를 그대로 넘긴다
-      feed.grab();
-
-      let est;
-      try {
-        est = await classifier.estimate(feed.canvas);
-      } catch (e) {
-        console.error('[동작 인식] 추론 실패', e);
-        await sleep(200);
-        continue;
-      }
-      if (!this.running || token !== this.loopToken) break;
-      // 추론하는 사이 게임이 바뀌었으면(차례가 넘어감 등) 이 장면은 버린다
-      if (this.machine.camera !== role) continue;
-
-      const frame: PoseFrame = {
-        ...est,
-        width: feed.canvas.width,
-        height: feed.canvas.height,
-        t: performance.now(),
-      };
-      this.handle(this.machine.push(frame));
-
-      frames++;
-      const now = performance.now();
-      if (now - fpsSince >= 1000) {
-        this.fps = (frames * 1000) / (now - fpsSince);
-        frames = 0;
-        fpsSince = now;
-      }
-      this.emitStatus();
-      // 다른 일(렌더링)이 끼어들 틈을 준다
-      await sleep(0);
-    }
+    return this.game.machine.phase === 'aiming' && this.game.input.enabled && !this.isCovered();
   }
 
   /** 게임이 던질 수 있는 상태인지에 맞춰 인식을 켜고 끈다 */
   private syncWithGame(): void {
-    const canThrow = this.canThrowNow();
-    const phase = this.machine.phase;
-    if (canThrow && phase === 'off') {
-      this.machine.hand = this.game.match.active.handedness;
-      this.machine.arm();
-    } else if (!canThrow && phase !== 'off') {
-      this.machine.disarm();
+    if (this.canThrowNow()) {
+      if (!this.machine.isWatching) this.machine.arm();
+      return;
     }
+    // 공이 굴러가는 동안은 그대로 둔다 — 세 단계가 다 켜진 채로 보인다.
+    // 다 구른 뒤(핀을 세우거나, 온라인에서 남이 던질 차례)에는 "공이 굴러가요"를 거둔다
+    const rolling = this.game.machine.phase === 'thrown' || this.game.machine.phase === 'settling';
+    if (this.machine.isWatching || !rolling) this.machine.disarm();
   }
 
   private handle(events: MotionEvent[]): void {
@@ -221,43 +299,42 @@ export class MotionController {
           this.game.setStartX(this.game.input.startX + sign * LANE.boardWidth);
           break;
         }
-        case 'locked':
-          break;
-        case 'backswing':
-          break;
-        case 'throw': {
+        case 'throw':
           this.lastPower = e.power;
           this.game.throwProgrammatically({ startX: this.game.input.startX, power: e.power, angle: 0, spin: 0 });
-          // 게임이 받지 않았으면(그사이 조준 상태가 끝남) 처음부터 다시 받는다
-          if (this.canThrowNow()) this.machine.arm();
           break;
-        }
         case 'reset':
           this.listeners.onReset(e.reason);
           break;
+        case 'locked':
+        case 'backswing':
+          break;
       }
     }
+  }
+
+  /** 설정 창이 열려 있으면 그쪽에, 아니면 게임 화면 안내판에 알린다 */
+  private report(reading: LiveReading | null): void {
+    if (this.monitor !== null) this.monitor({ trouble: this.trouble, reading });
+    else this.emitStatus();
+  }
+
+  private get trouble(): MotionTrouble {
+    if (this.failures >= MAX_FAILURES) return 'engine';
+    return this.cameraLost ? 'camera' : null;
   }
 
   private emitStatus(): void {
     this.listeners.onStatus({
       ...this.machine.snapshot,
       running: this.running,
+      keyboard: this.isKeyboard,
+      trouble: this.trouble,
       lastPower: this.lastPower,
-      fps: this.fps,
     });
   }
 }
 
 function sleep(ms: number): Promise<void> {
   return new Promise((r) => window.setTimeout(r, ms));
-}
-
-export function describeError(e: unknown): string {
-  if (e instanceof DOMException) {
-    if (e.name === 'NotAllowedError') return '카메라 사용을 허락해 주세요 (주소창 옆 카메라 아이콘)';
-    if (e.name === 'NotFoundError' || e.name === 'OverconstrainedError') return '카메라를 찾을 수 없어요';
-    if (e.name === 'NotReadableError') return '다른 프로그램이 카메라를 쓰고 있거나, USB 연결이 불안정해요';
-  }
-  return e instanceof Error ? e.message : String(e);
 }

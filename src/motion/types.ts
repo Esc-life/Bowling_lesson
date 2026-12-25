@@ -8,7 +8,13 @@
 
 export type Point = { x: number; y: number };
 
-/** PoseNet 관절 하나. part는 'leftHip', 'rightWrist' 같은 이름 */
+/**
+ * PoseNet 관절 하나. part는 'leftHip', 'rightWrist' 같은 이름.
+ *
+ * 카메라 영상을 거울로 뒤집어 넣으므로(CameraFeed) 이름의 좌우가 실제와
+ * 반대다 — 학생의 오른팔이 'left…'로 온다. 팔을 고를 때는 직접 쓰지 말고
+ * geometry의 armPose()에 던지는 손을 넘긴다.
+ */
 export type Keypoint = { part: string; score: number; position: Point };
 
 /** Teachable Machine 클래스 하나의 확률 */
@@ -24,5 +30,3 @@ export type PoseFrame = {
   /** 측정 시각 (ms, performance.now 기준) */
   t: number;
 };
-
-export type CameraRole = 'front' | 'side';

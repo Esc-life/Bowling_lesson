@@ -263,7 +263,13 @@ button:disabled {
   text-shadow: 0 6px 0 rgba(0, 0, 0, 0.35), 0 10px 28px rgba(0, 0, 0, 0.6);
   opacity: 0;
   transition: opacity 0.2s ease, transform 0.35s cubic-bezier(0.34, 1.56, 0.64, 1);
-  white-space: nowrap;
+  /* 긴 말은 두 줄로 — 한 줄로 두면 좁은 화면 밖으로 나가고 관찰 상자에 가린다 */
+  width: max-content;
+  max-width: min(92vw, 13em);
+  line-height: 1.2;
+  text-align: center;
+  word-break: keep-all;
+  text-wrap: balance;
 }
 
 .hud-banner.is-visible {
@@ -1791,7 +1797,6 @@ button:disabled {
 }
 .input-toggle:hover { background: rgba(0, 0, 0, 0.08); transform: translateY(-50%); }
 
-
 /* ---------------------------------------------------------------- 자유 연습·대전 시작 */
 
 .play-buttons { display: grid; gap: 0.7rem; margin: 0.8rem 0; }
@@ -1922,270 +1927,6 @@ button:disabled {
   pointer-events: none;
 }
 
-/* ---------------------------------------------------------------- 동작 인식 */
-
-.motion-btn {
-  position: absolute;
-  top: 134px;
-  left: 16px;
-  font-size: 22px;
-}
-
-/* 학생은 화면에서 몇 걸음 떨어져 있다 — 단계 표시는 크게 */
-.motion-hud {
-  position: absolute;
-  left: 16px;
-  bottom: 16px;
-  width: 300px;
-  padding: 12px;
-  border-radius: var(--radius);
-  background: var(--panel);
-  border: 2px solid rgba(255, 255, 255, 0.12);
-  color: var(--ink-hud);
-  pointer-events: auto;
-  z-index: 10;
-}
-
-.motion-hud[hidden] {
-  display: none;
-}
-
-.motion-cams,
-.motion-preview {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 8px;
-}
-
-.motion-cam {
-  position: relative;
-  aspect-ratio: 1;
-  overflow: hidden;
-  border-radius: var(--radius-sm);
-  background: #000;
-  border: 3px solid transparent;
-  opacity: 0.55;
-  transition: opacity 0.15s ease, border-color 0.15s ease;
-}
-
-.motion-cam.is-active {
-  opacity: 1;
-  border-color: var(--felt-green);
-}
-
-.motion-preview .motion-cam {
-  opacity: 1;
-  border-color: var(--ink-paper);
-}
-
-.motion-cam span {
-  position: absolute;
-  left: 6px;
-  top: 4px;
-  font-size: 12px;
-  font-weight: 700;
-  color: #fff;
-  text-shadow: 0 1px 2px #000;
-}
-
-/* 분류기에 넣는 영상과 같게 거울로, 가운데 정사각형만 보여 준다 */
-.motion-video {
-  width: 100%;
-  height: 100%;
-  object-fit: cover;
-  transform: scaleX(-1);
-}
-
-.motion-steps {
-  list-style: none;
-  display: grid;
-  grid-template-columns: repeat(3, 1fr);
-  gap: 6px;
-  margin: 10px 0 6px;
-  padding: 0;
-}
-
-.motion-steps li {
-  position: relative;
-  overflow: hidden;
-  padding: 10px 4px;
-  border-radius: var(--radius-sm);
-  background: rgba(255, 255, 255, 0.08);
-  text-align: center;
-  font-family: var(--font-display);
-  font-size: 16px;
-  white-space: nowrap;
-  color: var(--ink-hud-dim);
-}
-
-.motion-steps li b {
-  font-weight: 400;
-}
-
-.motion-steps li.is-current {
-  color: #fff;
-  outline: 3px solid var(--lane-gold);
-}
-
-.motion-steps li.is-done {
-  color: #fff;
-  background: var(--felt-green-deep);
-}
-
-.motion-step-fill {
-  position: absolute;
-  inset: 0 auto 0 0;
-  width: 0;
-  background: rgba(74, 155, 94, 0.6);
-  z-index: -1;
-}
-
-.motion-steps li[data-step='0'] {
-  z-index: 0;
-}
-
-.motion-message {
-  font-family: var(--font-display);
-  font-size: 20px;
-  text-align: center;
-  min-height: 1.4em;
-}
-
-.motion-detail {
-  font-size: 12px;
-  color: var(--ink-hud-dim);
-  text-align: center;
-  min-height: 1.2em;
-}
-
-.motion-settings-btn {
-  display: block;
-  margin: 4px auto 0;
-}
-
-.motion-panel {
-  text-align: left;
-}
-
-.motion-panel h1 {
-  text-align: center;
-}
-
-.motion-section {
-  margin: 14px 0;
-  padding-top: 10px;
-  border-top: 2px dashed rgba(42, 32, 22, 0.2);
-}
-
-.motion-section h2 {
-  font-size: 17px;
-  margin: 0 0 8px;
-}
-
-.motion-panel label {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-  font-size: 13px;
-  font-weight: 700;
-  margin-bottom: 8px;
-  min-width: 0;
-}
-
-.motion-panel input,
-.motion-panel select {
-  width: 100%;
-  box-sizing: border-box;
-  font: inherit;
-  font-weight: 400;
-  font-size: 14px;
-  padding: 8px 10px;
-  border-radius: 10px;
-  border: 2px solid rgba(42, 32, 22, 0.35);
-  background: #fff;
-  color: var(--ink-paper);
-  min-width: 0;
-}
-
-.motion-grid {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 10px;
-}
-
-.motion-grid-3 {
-  grid-template-columns: repeat(3, 1fr);
-}
-
-.motion-panel .text-btn {
-  color: var(--ink-paper);
-  text-decoration: underline;
-}
-
-.motion-panel .row-buttons {
-  flex-wrap: wrap;
-}
-
-.motion-preview {
-  max-width: 320px;
-  margin-top: 8px;
-}
-
-.motion-classes {
-  font-size: 12px;
-  margin: -4px 0 8px;
-  color: var(--felt-green-deep);
-}
-
-.motion-classes.is-bad {
-  color: var(--pin-red-deep);
-}
-
-.motion-calib,
-.motion-status {
-  font-size: 14px;
-  min-height: 1.2em;
-}
-
-.motion-help {
-  font-size: 12px;
-  color: var(--ink-paper-dim);
-  margin-top: 8px;
-}
-
-@media (max-width: 640px) {
-  .motion-btn {
-    top: calc(96px + max(8px, env(safe-area-inset-top)));
-    left: max(8px, env(safe-area-inset-left));
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    font-size: 16px;
-  }
-
-  .motion-hud {
-    width: auto;
-    right: 8px;
-    left: 8px;
-    bottom: 120px;
-  }
-
-  .motion-cams {
-    display: none;
-  }
-
-  .motion-grid,
-  .motion-grid-3 {
-    grid-template-columns: 1fr;
-  }
-}
-
-/* 설정 화면은 홈 메뉴 등 다른 패널보다 위에 뜬다 */
-.overlay.motion-setup {
-  z-index: 40;
-}
-
 /* ---------------------------------------------------------------- 체험실 모드 */
 
 .mode-select .mode-frames-row {
@@ -2266,6 +2007,8 @@ button:disabled {
   position: absolute;
   top: 116px;
   left: 50%;
+  width: max-content;
+  max-width: calc(100% - 32px);
   transform: translateX(-50%);
   padding: 14px 24px;
   border-radius: var(--radius);
@@ -2285,6 +2028,12 @@ button:disabled {
 .experience-next-title {
   font-family: var(--font-display);
   font-size: 34px;
+}
+
+.experience-next-title small {
+  white-space: nowrap;
+  font-size: 20px;
+  color: var(--ink-hud-dim);
 }
 
 .experience-next-desc {
@@ -2514,13 +2263,6 @@ button:focus-visible {
   color: #fff;
   background: linear-gradient(180deg, #ff8aa5 0%, var(--pin-red) 100%);
   box-shadow: 0 4px 0 var(--pin-red-deep), 0 8px 16px rgba(217, 70, 106, 0.3);
-}
-
-/* 왼쪽 위 동그란 도구 버튼 줄: 소리 · 카메라 · 배경 */
-.theme-btn {
-  position: absolute;
-  top: 198px;
-  left: 16px;
 }
 
 /* ---- 점수판 ---- */
@@ -2828,9 +2570,7 @@ input[type='range'] {
 
 /* 입력칸 */
 .field input,
-.field textarea,
-.motion-panel input,
-.motion-panel select {
+.field textarea {
   color: var(--ink-paper);
   background: #fff;
   border: 3px solid var(--lilac-soft);
@@ -2839,9 +2579,7 @@ input[type='range'] {
 }
 
 .field input:focus,
-.field textarea:focus,
-.motion-panel input:focus,
-.motion-panel select:focus {
+.field textarea:focus {
   outline: none;
   border-color: var(--ball-blue);
 }
@@ -2866,48 +2604,6 @@ input[type='range'] {
   background: var(--felt-green);
   border-color: #fff;
   box-shadow: 0 3px 0 var(--felt-green-deep);
-}
-
-/* ---- 동작 인식 ---- */
-.motion-cam {
-  background: #2a1f5c;
-  border: 3px solid #fff;
-  box-shadow: var(--toy-shadow-sm);
-}
-
-.motion-cam.is-active {
-  border-color: var(--felt-green);
-}
-
-.motion-preview .motion-cam {
-  border-color: #fff;
-}
-
-.motion-steps li {
-  color: var(--ink-hud-dim);
-  background: #fff;
-  border: 3px solid var(--lilac-soft);
-}
-
-.motion-steps li.is-current {
-  color: var(--ink-hud);
-  outline: none;
-  border-color: var(--lane-gold);
-  box-shadow: 0 3px 0 var(--lane-gold-deep);
-}
-
-.motion-steps li.is-done {
-  color: #fff;
-  background: var(--felt-green);
-  border-color: #fff;
-}
-
-.motion-step-fill {
-  background: rgba(76, 199, 154, 0.45);
-}
-
-.motion-section {
-  border-top: 3px dotted var(--lilac);
 }
 
 /* ---- 체험실 ---- */
@@ -3016,14 +2712,6 @@ input[type='range'] {
     top: 172px;
   }
 
-  .motion-btn {
-    top: 236px;
-  }
-
-  .theme-btn {
-    top: 300px;
-  }
-
   .observe {
     top: 176px;
   }
@@ -3041,17 +2729,6 @@ input[type='range'] {
     width: min(640px, 90vw);
   }
 
-  .motion-hud {
-    left: 50%;
-    transform: translateX(-50%);
-    bottom: 150px;
-    width: min(520px, 90vw);
-  }
-
-  .motion-cams {
-    grid-template-columns: 1fr 1fr;
-  }
-
   .overlay .panel {
     width: min(680px, 92vw);
   }
@@ -3066,16 +2743,6 @@ input[type='range'] {
 
   .experience-next-desc {
     font-size: 14px;
-  }
-
-  .theme-btn {
-    top: calc(144px + max(8px, env(safe-area-inset-top)));
-    left: max(8px, env(safe-area-inset-left));
-    width: 40px;
-    height: 40px;
-    min-width: 40px;
-    min-height: 40px;
-    font-size: 16px;
   }
 
   .restart-btn,
@@ -3162,6 +2829,7 @@ input[type='range'] {
 .player-meta,
 .student-meta {
   font-size: 15px;
+  word-break: keep-all;
 }
 
 .lesson-mins {
@@ -3178,6 +2846,20 @@ input[type='range'] {
 
 .experience-next-desc {
   font-size: 19px;
+  word-break: keep-all;
+  text-wrap: balance;
+}
+
+.experience-next-desc small {
+  font-size: 16px;
+  color: var(--ink-hud-dim);
+}
+
+/* 작은 노트북 창에서는 카드가 왼쪽 아래 안내판에 닿는다. 할 일은 안내판에도 적혀 있다 */
+@media (max-width: 1340px) and (max-height: 640px) {
+  .experience-next-desc {
+    display: none;
+  }
 }
 
 /* 처음부터 칩이 넓어져 홈과 겹치던 것 */
@@ -3212,23 +2894,6 @@ input[type='range'] {
   min-width: 200px;
   font-size: 20px;
   padding: 14px 28px;
-}
-
-/* 카메라 미리보기 — 장난감 화면 + 이름표 */
-.motion-preview {
-  margin-inline: auto;
-}
-
-.motion-cam {
-  background: linear-gradient(180deg, #4a3a8c, #2a1f5c);
-}
-
-.motion-cam span {
-  font-size: 14px;
-  padding: 2px 8px;
-  border-radius: 999px;
-  background: rgba(58, 42, 110, 0.7);
-  text-shadow: none;
 }
 
 .theme-card.is-on::after {
@@ -3267,14 +2932,14 @@ input[type='range'] {
   .overlay .panel {
     zoom: 1.25;
     width: min(820px, 88vw);
+    /* zoom은 vh에도 곱해진다 — 화면의 92%까지 */
+    max-height: 73vh;
   }
 }
 
 @media (max-width: 640px) {
-  /* 소리·카메라·배경 버튼을 점수판 아래 한 줄로, 관찰 칩은 그 오른쪽 */
-  .sound-btn,
-  .motion-btn,
-  .theme-btn {
+  /* 소리 버튼은 점수판 아래 줄로 */
+  .sound-btn {
     top: calc(128px + max(8px, env(safe-area-inset-top)));
     width: 44px;
     height: 44px;
@@ -3286,14 +2951,6 @@ input[type='range'] {
     left: max(8px, env(safe-area-inset-left));
   }
 
-  .motion-btn {
-    left: calc(58px + max(0px, env(safe-area-inset-left)));
-  }
-
-  .theme-btn {
-    left: calc(108px + max(0px, env(safe-area-inset-left)));
-  }
-
   /* 관찰 칩 줄과 드릴 안내 바는 도구 버튼 줄 아래로 */
   .observe {
     top: 184px;
@@ -3303,10 +2960,9 @@ input[type='range'] {
     top: 264px;
   }
 
-  /* 다음 사람 카드는 핀을 가리지 않게 공 아래 바닥 쪽으로 */
+  /* 다음 사람 카드는 관찰 칩 자리에 낮게 — 핀도, 아래 안내판도 가리지 않게 */
   .experience-next {
-    top: auto;
-    bottom: 200px;
+    top: 184px;
     padding: 8px 12px;
   }
 
@@ -3315,7 +2971,11 @@ input[type='range'] {
   }
 
   .experience-next-desc {
-    font-size: 14px;
+    display: none;
+  }
+
+  #ui:has(.experience-next:not([hidden])) .observe {
+    visibility: hidden;
   }
 
   /* 내용만큼만 — 반쯤 빈 꽉 찬 카드가 되지 않게 */
@@ -3338,11 +2998,6 @@ input[type='range'] {
   color: #5f4f94;
 }
 
-.motion-panel label,
-.motion-panel .field span {
-  font-size: 15px;
-}
-
 @media (max-width: 640px) {
   /* 관찰 칩은 한 줄로 — 두 줄이면 핀을 가린다. 넘치면 옆으로 민다 */
   .observe {
@@ -3362,13 +3017,9 @@ input[type='range'] {
     font-size: 13px;
   }
 
-  /* 다음 사람 카드가 떠 있으면 같은 말을 하는 아래 안내는 숨기고 그 자리로 */
+  /* 다음 사람 카드가 떠 있으면 같은 말을 하는 아래 안내는 숨긴다 */
   #ui:has(.experience-next:not([hidden])) .hud-hint {
     display: none;
-  }
-
-  .experience-next {
-    bottom: 130px;
   }
 }
 
@@ -3481,10 +3132,6 @@ button:disabled {
   gap: 10px;
 }
 
-.modal-foot .motion-help {
-  margin: 8px 0 0;
-}
-
 @media (max-width: 640px) {
   .modal-bar {
     margin: -22px -6px 6px;
@@ -3495,5 +3142,621 @@ button:disabled {
     margin: 16px -18px -20px;
     padding: 10px 18px 14px;
     border-radius: 0 0 22px 22px;
+  }
+}
+
+/* ================================================================
+ * 동작 인식 — 안내판(HUD)과 설정 창
+ * ================================================================ */
+
+/* 카메라 미리보기: 인식에 쓰는 정사각형 그대로. 띠 = 던지는 자리, 점 = 지금 몸 위치 */
+.motion-view {
+  position: relative;
+  aspect-ratio: 1;
+  overflow: hidden;
+  border: 3px solid #fff;
+  border-radius: var(--radius-sm);
+  background: linear-gradient(180deg, #4a3a8c, #2a1f5c);
+  box-shadow: var(--toy-shadow-sm);
+}
+
+.motion-view[hidden],
+.motion-marker[hidden] {
+  display: none;
+}
+
+/* 분류기에 넣는 장면과 같게 거울로, 가운데 정사각형만 보여 준다 */
+.motion-video {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  transform: scaleX(-1);
+}
+
+.motion-band {
+  position: absolute;
+  inset-block: 0;
+  border-inline: 3px dashed rgba(255, 201, 77, 0.95);
+  background: rgba(255, 201, 77, 0.16);
+}
+
+.motion-marker {
+  position: absolute;
+  bottom: 8px;
+  width: 18px;
+  height: 18px;
+  margin-left: -9px;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  background: var(--pin-red);
+  box-shadow: 0 2px 6px rgba(42, 20, 100, 0.5);
+}
+
+.motion-marker.is-in {
+  background: var(--felt-green);
+}
+
+.motion-view.is-off .motion-band {
+  opacity: 0.35;
+}
+
+/* ---- 안내판: 학생은 화면에서 몇 걸음 떨어져 있다. 단계 표시는 크게 ---- */
+.motion-hud {
+  position: absolute;
+  left: 16px;
+  bottom: 16px;
+  z-index: 10;
+  width: 330px;
+  padding: 12px;
+  border-radius: var(--radius);
+  pointer-events: auto;
+}
+
+.motion-hud[hidden] {
+  display: none;
+}
+
+.motion-hud-main {
+  display: flex;
+  gap: 10px;
+}
+
+.motion-hud .motion-view {
+  flex: 0 0 148px;
+}
+
+.motion-steps {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.motion-steps li {
+  position: relative;
+  z-index: 0;
+  flex: 1;
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  overflow: hidden;
+  padding: 8px 10px;
+  border: 3px solid var(--lilac-soft);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  font-family: var(--font-display);
+  font-size: 20px;
+  white-space: nowrap;
+  color: var(--ink-hud-dim);
+}
+
+.motion-steps li b {
+  font-weight: 400;
+}
+
+.motion-steps li.is-current {
+  color: var(--ink-hud);
+  border-color: var(--lane-gold);
+  box-shadow: 0 3px 0 var(--lane-gold-deep);
+}
+
+.motion-steps li.is-done {
+  color: #0f4a34;
+  background: #a9ecd0;
+  border-color: var(--felt-green);
+}
+
+.motion-step-fill {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 0;
+  background: rgba(76, 199, 154, 0.45);
+}
+
+.motion-message {
+  min-height: 1.3em;
+  margin-top: 10px;
+  font-family: var(--font-display);
+  font-size: 24px;
+  line-height: 1.3;
+  text-align: center;
+}
+
+.motion-keys {
+  word-break: keep-all;
+  text-wrap: balance;
+  font-size: 14px;
+  text-align: center;
+  color: var(--ink-hud-dim);
+}
+
+.motion-settings-btn {
+  display: block;
+  margin: 4px auto 0;
+}
+
+/* ---- 설정 창 ---- */
+
+/* 설정 창은 홈 메뉴 등 다른 창보다 위에 뜬다 */
+.overlay.motion-setup {
+  z-index: 40;
+}
+
+.overlay .motion-panel {
+  width: min(920px, 100%);
+  text-align: left;
+  word-break: keep-all;
+}
+
+@media (min-width: 641px) {
+  .overlay .motion-panel {
+    /* 창은 zoom(0.9)만큼 곱해 그려진다. 화면의 92%가 되게 그만큼 나눠 둔다 */
+    max-height: 102vh;
+  }
+}
+
+.motion-panel h1,
+.motion-panel > .lead {
+  text-align: center;
+}
+
+.motion-panel > .lead {
+  margin-bottom: 14px;
+}
+
+/* 왼쪽은 카메라 화면, 오른쪽은 할 일 셋 — 몇 걸음 떨어져 자세를 해 보면서 한눈에 본다 */
+.motion-main {
+  display: grid;
+  grid-template-columns: 330px 1fr;
+  gap: 22px;
+  align-items: start;
+  margin-bottom: 14px;
+}
+
+.motion-live .motion-note {
+  min-height: 3em;
+  text-align: center;
+}
+
+.motion-form {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+
+.motion-form h2 {
+  margin: 0 0 6px;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 21px;
+}
+
+.motion-form .motion-note {
+  margin-top: 4px;
+}
+
+.motion-panel label {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.motion-panel input,
+.motion-panel select {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  font: inherit;
+  font-size: 16px;
+  font-weight: 400;
+  color: var(--ink-paper);
+  background: #fff;
+  border: 3px solid var(--lilac-soft);
+  border-radius: 14px;
+  box-shadow: inset 0 2px 4px rgba(58, 30, 130, 0.08);
+}
+
+.motion-panel input:focus,
+.motion-panel select:focus {
+  outline: none;
+  border-color: var(--ball-blue);
+}
+
+.motion-place-row {
+  display: grid;
+  grid-template-columns: 270px 1fr;
+  gap: 18px;
+  align-items: center;
+}
+
+.motion-place {
+  display: block;
+  width: 100%;
+}
+
+.motion-place text {
+  font-family: var(--font-display);
+  font-size: 13px;
+  fill: var(--ink-paper);
+}
+
+.motion-place .motion-place-key {
+  font-size: 15px;
+  fill: var(--pin-red-deep);
+}
+
+.motion-help {
+  margin: 8px 0 0;
+  font-size: 15px;
+  line-height: 1.5;
+  color: #5f4f94;
+}
+
+/* 지금 상태 한 줄 — 색만으로 가르지 않게 앞에 표시를 붙인다 */
+.motion-note {
+  min-height: 1.5em;
+  margin: 8px 0 0;
+  font-size: 15px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
+.motion-note[data-state='ok'] {
+  color: #1f7a58;
+}
+
+.motion-note[data-state='ok']::before {
+  content: '✓ ';
+}
+
+.motion-note[data-state='warn'] {
+  color: #8a5a00;
+}
+
+.motion-note[data-state='warn']::before {
+  content: '⚠ ';
+}
+
+.motion-note[data-state='bad'] {
+  color: #b32a50;
+}
+
+.motion-note[data-state='bad']::before {
+  content: '✕ ';
+}
+
+.motion-link {
+  display: flex;
+  gap: 10px;
+}
+
+.motion-link input {
+  flex: 1;
+}
+
+.motion-link .chip-btn {
+  flex: none;
+}
+
+.motion-picks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.motion-picks[hidden] {
+  display: none;
+}
+
+.motion-more {
+  border-top: 3px dotted var(--lilac);
+  padding: 4px 0;
+  font-size: 15px;
+  line-height: 1.6;
+}
+
+.motion-more summary {
+  display: inline-block;
+  padding: 8px 0;
+  font-weight: 700;
+  color: #4b55d6;
+  cursor: pointer;
+}
+
+.motion-more summary::before {
+  content: '▸ ';
+}
+
+.motion-more[open] summary::before {
+  content: '▾ ';
+}
+
+.motion-more ol,
+.motion-more ul {
+  margin: 0 0 10px;
+  padding-left: 1.4em;
+}
+
+.motion-more li {
+  margin-bottom: 4px;
+}
+
+.motion-more a {
+  color: #4b55d6;
+}
+
+/* 세 동작 확인 — 카메라 앞(3m쯤)에서도 보이게 크게 */
+.motion-checks {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 10px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.motion-checks li {
+  position: relative;
+  z-index: 0;
+  overflow: hidden;
+  padding: 8px 12px;
+  border: 3px solid var(--lilac-soft);
+  border-radius: var(--radius-sm);
+  background: #fff;
+}
+
+.motion-checks b {
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 400;
+  font-size: 24px;
+}
+
+.motion-checks small {
+  display: block;
+  font-size: 14px;
+  line-height: 1.35;
+  color: #5f4f94;
+  word-break: keep-all;
+}
+
+.motion-checks i {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  font-style: normal;
+  font-size: 26px;
+  font-weight: 700;
+  color: #1f7a58;
+}
+
+.motion-checks li.is-done i::before {
+  content: '✓';
+}
+
+.motion-checks li.is-done {
+  border-color: var(--felt-green);
+}
+
+.motion-checks li.is-now {
+  border-color: var(--lane-gold);
+  box-shadow: 0 3px 0 var(--lane-gold-deep);
+}
+
+.motion-check-bar {
+  position: absolute;
+  inset: 0 auto 0 0;
+  z-index: -1;
+  width: 0;
+  background: rgba(76, 199, 154, 0.35);
+  transition: width 0.1s linear;
+}
+
+.motion-sensitivity {
+  max-width: 380px;
+}
+
+.motion-panel .row-buttons {
+  flex-wrap: wrap;
+}
+
+@media (orientation: portrait) and (min-width: 641px) {
+  .motion-hud {
+    left: 50%;
+    bottom: 150px;
+    width: min(460px, 90vw);
+    transform: translateX(-50%);
+  }
+
+  .motion-hud .motion-view {
+    flex-basis: 170px;
+  }
+}
+
+@media (max-width: 640px) {
+  /* 좁은 화면에서는 레인을 가리지 않게 단계만 한 줄로 */
+  .motion-hud {
+    right: 8px;
+    left: 8px;
+    bottom: 120px;
+    width: auto;
+  }
+
+  .motion-hud .motion-view {
+    display: none;
+  }
+
+  .motion-steps {
+    flex-direction: row;
+  }
+
+  .motion-steps li {
+    justify-content: center;
+    padding: 8px 4px;
+    font-size: 16px;
+  }
+
+  .motion-message {
+    font-size: 20px;
+  }
+
+  .motion-main,
+  .motion-place-row,
+  .motion-picks {
+    grid-template-columns: 1fr;
+  }
+
+  .motion-main {
+    gap: 8px;
+  }
+
+  .motion-live .motion-note {
+    min-height: 1.5em;
+  }
+
+  .motion-live [data-part='view'],
+  .motion-place {
+    width: min(100%, 270px);
+    margin-inline: auto;
+  }
+
+  .motion-checks {
+    gap: 6px;
+  }
+
+  .motion-checks li {
+    padding: 8px;
+  }
+
+  .motion-checks b {
+    font-size: 19px;
+  }
+
+  .motion-link {
+    flex-wrap: wrap;
+  }
+
+  .motion-link input {
+    flex-basis: 100%;
+  }
+}
+
+/* 낮은 화면(노트북 브라우저)에서도 카메라 화면과 할 일 셋이 스크롤 없이 보이게 줄인다 */
+@media (min-width: 641px) and (max-height: 800px) {
+  .overlay .motion-panel {
+    padding-top: 30px;
+  }
+
+  .motion-panel .modal-bar {
+    margin-bottom: -38px;
+  }
+
+  .motion-panel h1 {
+    font-size: 27px;
+  }
+
+  .motion-panel > .lead {
+    display: none;
+  }
+
+  .motion-main {
+    grid-template-columns: 290px 1fr;
+  }
+
+  .motion-form {
+    gap: 8px;
+  }
+
+  .motion-panel .modal-foot {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 14px;
+    padding-block: 8px 14px;
+  }
+
+  .motion-panel .modal-foot-hint {
+    margin: 0;
+    text-align: left;
+  }
+}
+
+/* 큰 화면(텔레비전)은 몇 걸음 떨어져서 본다. 던지는 학생이 읽는 것만 키운다 */
+@media (min-width: 1500px) and (min-height: 700px) {
+  .motion-hud,
+  .experience-next {
+    zoom: 1.2;
+  }
+}
+
+@media (min-width: 1800px) and (min-height: 850px) {
+  .motion-hud {
+    zoom: 1.6;
+  }
+
+  .experience-next,
+  .overlay .experience-panel {
+    zoom: 1.4;
+  }
+
+  .overlay .motion-panel {
+    zoom: 1;
+    max-height: 92vh;
+  }
+}
+
+@media (min-width: 1800px) and (min-height: 1000px) {
+  .overlay .motion-panel {
+    zoom: 1.1;
+    max-height: 84vh;
+  }
+}
+
+@media (orientation: portrait) and (min-width: 1000px) {
+  .motion-hud,
+  .experience-next {
+    zoom: 1.4;
+  }
+
+  .overlay .motion-panel {
+    max-height: 73vh;
+  }
+}
+
+@media (orientation: portrait) and (min-width: 641px) {
+  /* 안내판이 아래쪽 한 줄 안내를 덮는다. 할 일은 안내판에도 적혀 있다 */
+  #ui:has(.motion-hud:not([hidden])) .hud-hint {
+    display: none;
   }
 }

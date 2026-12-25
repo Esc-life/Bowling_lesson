@@ -1,39 +1,43 @@
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_LABELS } from './MotionMachine';
-import { normalizeModelUrl, sanitizeMotionConfig } from './MotionConfig';
-
-describe('normalizeModelUrl', () => {
-  it('끝에 / 를 붙이고, model.json·metadata.json은 떼어 낸다', () => {
-    const base = 'https://teachablemachine.withgoogle.com/models/abc123/';
-    expect(normalizeModelUrl('https://teachablemachine.withgoogle.com/models/abc123')).toBe(base);
-    expect(normalizeModelUrl(base)).toBe(base);
-    expect(normalizeModelUrl(`${base}model.json`)).toBe(base);
-    expect(normalizeModelUrl(` ${base}metadata.json `)).toBe(base);
-    expect(normalizeModelUrl('  ')).toBe('');
-  });
-});
+import { DEFAULT_LABELS } from './labels';
+import { DEFAULT_MOTION_CONFIG, sanitizeMotionConfig, tuningFor } from './MotionConfig';
 
 describe('sanitizeMotionConfig', () => {
   it('엉뚱한 값은 기본값으로', () => {
-    const c = sanitizeMotionConfig({ frontModelUrl: 3, labels: { ready: '  ' }, homeX: 'a' });
-    expect(c.frontModelUrl).toBe('');
+    expect(sanitizeMotionConfig(null)).toEqual(DEFAULT_MOTION_CONFIG);
+    const c = sanitizeMotionConfig({ modelUrl: 3, labels: { ready: '  ' }, homeX: 'a', sensitivity: '아무거나' });
+    expect(c.modelUrl).toBe('');
     expect(c.labels).toEqual(DEFAULT_LABELS);
     expect(c.homeX).toBeNull();
-    expect(sanitizeMotionConfig(null).labels).toEqual(DEFAULT_LABELS);
+    expect(c.sensitivity).toBe('normal');
   });
 
   it('올바른 값은 그대로 둔다', () => {
-    const c = sanitizeMotionConfig({
-      frontModelUrl: 'u1',
-      sideModelUrl: 'u2',
+    const saved = {
+      modelUrl: 'https://teachablemachine.withgoogle.com/models/abc/',
+      deviceId: 'cam1',
+      deviceLabel: 'HD Webcam',
       homeX: 0.45,
       labels: { ready: '준비자세', backswing: 'back', follow: 'follow' },
-    });
-    expect(c.homeX).toBe(0.45);
-    expect(c.labels.ready).toBe('준비자세');
+      sensitivity: 'easy',
+    };
+    expect(sanitizeMotionConfig(saved)).toEqual(saved);
   });
 
   it('가장자리에 치우친 가운데 값은 버린다', () => {
     expect(sanitizeMotionConfig({ homeX: 0.05 }).homeX).toBeNull();
+  });
+});
+
+describe('tuningFor', () => {
+  it('쉽게일수록 낮은 확률도 받아 준다', () => {
+    expect(tuningFor('easy').minProbability).toBeLessThan(tuningFor('normal').minProbability);
+    expect(tuningFor('normal').minProbability).toBeLessThan(tuningFor('strict').minProbability);
+  });
+
+  it('깐깐하게는 관절 없이 모델이 본 것만 인정한다', () => {
+    expect(tuningFor('easy').useJoints).toBe(true);
+    expect(tuningFor('normal').useJoints).toBe(true);
+    expect(tuningFor('strict').useJoints).toBe(false);
   });
 });

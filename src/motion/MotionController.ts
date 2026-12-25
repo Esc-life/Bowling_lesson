@@ -20,7 +20,7 @@ import { CameraFeed, type CameraChoice, type CameraInfo } from './CameraFeed';
 import { bodyCenterX } from './geometry';
 import type { MotionLabels } from './labels';
 import { MotionMachine, type MotionEvent, type MotionReading, type MotionSnapshot } from './MotionMachine';
-import { tuningFor, type MotionConfig } from './MotionConfig';
+import { tuningFor, type MotionConfig, type Sensitivity } from './MotionConfig';
 import type { PoseClassifier, PoseEstimate } from './PoseClassifier';
 import type { ClassScore, PoseFrame } from './types';
 
@@ -66,6 +66,7 @@ export class MotionController {
   readonly machine = new MotionMachine();
   readonly feed = new CameraFeed();
   private classifier: PoseClassifier | null = null;
+  private sensitivity: Sensitivity = 'normal';
 
   private running = false;
   private looping = false;
@@ -100,8 +101,14 @@ export class MotionController {
   }
 
   applyConfig(config: MotionConfig): void {
-    this.machine.tuning = tuningFor(config.sensitivity);
+    this.sensitivity = config.sensitivity;
+    this.tune();
     this.machine.homeX = config.homeX ?? 0.5;
+  }
+
+  private tune(): void {
+    // 아는 클래스가 없는 부품은 관절만 본다 (JointClassifier)
+    this.machine.tuning = tuningFor(this.sensitivity, this.classifier?.classNames.length === 0);
   }
 
   async openCamera(choice: CameraChoice): Promise<CameraInfo> {
@@ -133,6 +140,7 @@ export class MotionController {
     this.classifier?.dispose();
     this.classifier = classifier;
     this.failures = 0;
+    this.tune();
   }
 
   /** 이 모델에서 준비·백스윙·팔로스루에 해당하는 클래스 이름을 알려 준다 */

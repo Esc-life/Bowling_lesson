@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { tuningFor } from './MotionConfig';
 import { Hold, MotionMachine, type MotionEvent } from './MotionMachine';
 import type { Keypoint, PoseFrame } from './types';
 
@@ -56,6 +57,8 @@ class Actor {
     readonly m = new MotionMachine(),
     /** 장면 간격 (ms) */
     readonly dt = 50,
+    /** 모델 없이 관절만 있는 장면을 넣는가 */
+    readonly cameraOnly = false,
   ) {
     m.arm();
   }
@@ -64,7 +67,8 @@ class Actor {
   hold(ms: number, pose: Pose): MotionEvent[] {
     const from = this.events.length;
     for (const end = this.t + ms; this.t < end; this.t += this.dt) {
-      this.events.push(...this.m.push(frame(this.t, pose)));
+      const f = frame(this.t, pose);
+      this.events.push(...this.m.push(this.cameraOnly ? { ...f, classes: [] } : f));
     }
     return this.events.slice(from);
   }
@@ -469,6 +473,59 @@ describe('MotionMachine — 관절로 알아보기', () => {
     a.hold(300, { arm: 70, other: -30 });
     a.hold(500, { arm: -120, other: 20 });
     expect(types(a.events)).toEqual(['locked', 'backswing', 'throw']);
+  });
+
+  it.each(['easy', 'normal', 'strict'] as const)('모델 없이 카메라만으로 던질 수 있다 (%s)', (sensitivity) => {
+    const m = new MotionMachine();
+    m.tuning = tuningFor(sensitivity, true);
+    const a = new Actor(m, 50, true);
+    a.hold(1200, READY);
+    a.hold(400, { arm: 70, other: -30 });
+    a.hold(150, { arm: 0 });
+    a.hold(500, { arm: -125, other: 20 });
+    expect(types(a.events)).toEqual(['locked', 'backswing', 'throw']);
+  });
+
+  it('팔을 카메라 쪽으로 뻗어 두 팔이 바뀌어 읽혀도 던진 것이다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    a.hold(300, { arm: 70 });
+    a.hold(150, { arm: 0 });
+    // 모델까지 준비 자세라고 우겨도, 한 팔이 이렇게 높으면 준비 자세가 아니다
+    expect(types(a.hold(400, { label: '준비', arm: -50, other: -125 }))).toEqual(['throw']);
+  });
+
+  it('균형을 잡느라 어깨 높이로 든 반대 팔은 팔로스루가 아니다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    a.hold(400, { arm: 70, other: -95 });
+    a.hold(600, { arm: 0, other: -95 });
+    expect(types(a.events)).toEqual(['locked', 'backswing']);
+  });
+
+  it('백스윙 없이 반대 팔만 높이 들면 던지지 않는다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    a.hold(800, { arm: 0, other: -125 });
+    expect(types(a.events)).toEqual(['locked']);
+  });
+
+  it('반대 팔을 높이 들고 있으면 모델이 준비라고 해도 준비 자세가 아니다', () => {
+    const a = new Actor();
+    a.hold(300, READY);
+    expect(a.hold(1500, { label: '준비', arm: -50, other: -125 })).toEqual([]);
+  });
+
+  it('팔을 머리 위로 넘긴 동안에는 반대 팔도 보지 않는다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    // 양옆으로 들면 대각선 카메라에는 두 팔이 서로 반대쪽으로 올라간다
+    for (const arm of [50, 75, 100, 125, 160]) a.hold(100, { arm, other: -arm });
+    // 팔을 덜 내린 채 모델이 백스윙이라고 잘못 봐도 넘어가지 않는다
+    a.hold(300, { label: '백스윙', arm: -50, other: -125 });
+    a.hold(500, { arm: -50, other: -125 });
+    expect(a.m.snapshot.backswingDone).toBe(true);
+    expect(types(a.events)).not.toContain('throw');
   });
 
   it('서 있기, 옆으로 벌린 팔, 앞으로 나란히 모으지 않은 손은 준비 자세가 아니다', () => {

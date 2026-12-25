@@ -19,6 +19,8 @@ export type Sensitivity = 'easy' | 'normal' | 'strict';
 export type MotionConfig = {
   /** Teachable Machine 공유 링크 (…/models/abcd/) */
   modelUrl: string;
+  /** 모델 없이 카메라만으로 한다. 링크가 저장돼 있어도 쓰지 않는다 */
+  cameraOnly: boolean;
   /** 고른 카메라. ''이면 브라우저 기본 카메라 */
   deviceId: string;
   /** 카메라 이름 — 다른 USB 포트에 꽂아 deviceId가 바뀌어도 이름으로 찾는다 */
@@ -34,6 +36,7 @@ export type MotionConfig = {
 
 export const DEFAULT_MOTION_CONFIG: MotionConfig = {
   modelUrl: '',
+  cameraOnly: false,
   deviceId: '',
   deviceLabel: '',
   homeX: null,
@@ -41,12 +44,13 @@ export const DEFAULT_MOTION_CONFIG: MotionConfig = {
   sensitivity: 'normal',
 };
 
-export function tuningFor(sensitivity: Sensitivity): MotionTuning {
+/** @param jointsOnly 모델 없이 하는가. 그때는 볼 것이 관절뿐이라 깐깐하게 할 때도 관절을 본다 */
+export function tuningFor(sensitivity: Sensitivity, jointsOnly = false): MotionTuning {
   switch (sensitivity) {
     case 'easy':
       return { ...DEFAULT_TUNING, minProbability: 0.55, readyHoldMs: 300 };
     case 'strict':
-      return { ...DEFAULT_TUNING, minProbability: 0.85, readyHoldMs: 800, stageHoldMs: 150, useJoints: false };
+      return { ...DEFAULT_TUNING, minProbability: 0.85, readyHoldMs: 800, stageHoldMs: 150, useJoints: jointsOnly };
     case 'normal':
       return { ...DEFAULT_TUNING };
   }
@@ -67,6 +71,7 @@ export function sanitizeMotionConfig(raw: unknown): MotionConfig {
   const s = o['sensitivity'];
   return {
     modelUrl: str(o['modelUrl']),
+    cameraOnly: o['cameraOnly'] === true,
     deviceId: str(o['deviceId']),
     deviceLabel: str(o['deviceLabel']),
     homeX: isHomeXValid(home) ? home : null,

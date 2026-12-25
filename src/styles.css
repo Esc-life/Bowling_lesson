@@ -3796,6 +3796,13 @@ button:disabled {
     font-size: 16px;
   }
 
+  /* 낮은 가로 화면에서는 창 안쪽 여백이 좁다. 그만큼만 내밀어야 창이 옆으로 밀리지 않는다 */
+  .modal-foot {
+    bottom: -18px;
+    margin: 16px -20px -18px;
+    padding-inline: 20px;
+  }
+
   .experience-next {
     top: 112px;
     display: flex;

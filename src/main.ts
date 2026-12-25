@@ -162,7 +162,7 @@ async function main(): Promise<void> {
       }
       items.push(
         { id: 'theme', icon: '🎨', name: '배경 고르기', desc: '볼링장 뒤 움직이는 배경을 바꿔요' },
-        { id: 'motion', icon: '📷', name: '동작 인식 설정', desc: '카메라와 Teachable Machine 모델 (선생님용)' },
+        { id: 'motion', icon: '📷', name: '동작 인식 설정', desc: '카메라 · 모델 · 감도 맞추기 (선생님용)' },
       );
       return items;
     },
@@ -315,7 +315,7 @@ async function main(): Promise<void> {
 
   /**
    * 체험실 모드 — 로그인 없이 한 사람이 2~3프레임 치고 다음 사람에게 넘긴다.
-   * 저장된 동작 인식 설정이 있으면 카메라·모델을 바로 켜고, 없으면 설정 화면을 띄운다.
+   * 동작 인식을 한 번 맞춰 둔 PC면 그대로 켜서 바로 시작하고, 아니면 설정 창을 띄운다.
    */
   function startExperience(frames: ExperienceFrames): void {
     leaveOnlineMatch();

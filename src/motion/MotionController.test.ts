@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Game } from '../core/Game';
 import type { Handedness } from '../rules/pinLayout';
 import { DEFAULT_LABELS } from './labels';
+import { DEFAULT_MOTION_CONFIG } from './MotionConfig';
 import { MotionController, type MotionStatus } from './MotionController';
 import { simulatePose, type PoseClassifier, type PoseEstimate } from './PoseClassifier';
 
@@ -118,6 +119,18 @@ describe('던지기', () => {
     covered = false;
     await act([null, 800], ['1', 1000], ['2', 500], ['3', 500]);
     expect(game.throws).toHaveLength(1);
+  });
+
+  it('모델 없이 관절만 보는 부품을 끼우면 깐깐하게 해도 관절을 본다', () => {
+    motion.applyConfig({ ...DEFAULT_MOTION_CONFIG, sensitivity: 'strict' });
+    expect(motion.machine.tuning.useJoints).toBe(false);
+    // 노는 도중에 바꿔도 맞춰진 던지는 자리는 그대로 둔다
+    motion.machine.homeX = 0.42;
+    motion.setClassifier(Object.assign(new FakeClassifier(game), { classNames: [] }));
+    expect(motion.machine.tuning.useJoints).toBe(true);
+    expect(motion.machine.homeX).toBe(0.42);
+    motion.setClassifier(new FakeClassifier(game));
+    expect(motion.machine.tuning.useJoints).toBe(false);
   });
 
   it('던지는 사이에 손을 바꾸면 처음부터 다시 본다', async () => {

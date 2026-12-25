@@ -15,6 +15,7 @@ describe('sanitizeMotionConfig', () => {
   it('올바른 값은 그대로 둔다', () => {
     const saved = {
       modelUrl: 'https://teachablemachine.withgoogle.com/models/abc/',
+      cameraOnly: true,
       deviceId: 'cam1',
       deviceLabel: 'HD Webcam',
       homeX: 0.45,
@@ -22,6 +23,10 @@ describe('sanitizeMotionConfig', () => {
       sensitivity: 'easy',
     };
     expect(sanitizeMotionConfig(saved)).toEqual(saved);
+  });
+
+  it('카메라만으로 하기 전에 저장한 설정도 읽는다', () => {
+    expect(sanitizeMotionConfig({ modelUrl: 'https://a.example/m/' }).cameraOnly).toBe(false);
   });
 
   it('가장자리에 치우친 가운데 값은 버린다', () => {
@@ -41,5 +46,9 @@ describe('tuningFor', () => {
     expect(tuningFor('easy').useJoints).toBe(true);
     expect(tuningFor('normal').useJoints).toBe(true);
     expect(tuningFor('strict').useJoints).toBe(false);
+  });
+
+  it('모델이 없으면 깐깐하게 해도 관절을 본다 — 볼 것이 그것뿐이다', () => {
+    expect(tuningFor('strict', true)).toEqual({ ...tuningFor('strict'), useJoints: true });
   });
 });

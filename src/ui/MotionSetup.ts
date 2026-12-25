@@ -1,10 +1,11 @@
 /**
  * 동작 인식 설정 창 (교사용).
  *
- * 할 일은 둘뿐이다: 카메라 켜기, 모델 링크 붙여 넣기. 창을 열면 저장해 둔
- * 카메라와 모델을 저절로 켜므로 두 번째부터는 할 일이 없다.
+ * 꼭 해야 할 일은 하나뿐이다: 카메라 켜기. 모델 링크는 없어도 된다 — 넣기 전에는
+ * 카메라만으로 알아본다. 창을 열면 지난번에 하던 대로 저절로 켜므로 두 번째부터는
+ * 할 일이 없다.
  *
- * 둘 다 되면 카메라 앞에서 세 동작을 해 본다. 게임과 똑같은 기준으로 알아봤는지
+ * 준비가 되면 카메라 앞에서 세 동작을 해 본다. 게임과 똑같은 기준으로 알아봤는지
  * 보여 주고, 준비 자세를 알아본 순간의 위치를 던지는 자리로 기억한다 — 그래서
  * 자리를 따로 재는 단계가 없다.
  */
@@ -28,10 +29,16 @@ import {
   type MotionStage,
 } from '../motion/labels';
 import { parseModelUrl } from '../motion/modelUrl';
-import { loadMotionConfig, saveMotionConfig, tuningFor, type MotionConfig, type Sensitivity } from '../motion/MotionConfig';
+import { loadMotionConfig, saveMotionConfig, type MotionConfig, type Sensitivity } from '../motion/MotionConfig';
 import type { LiveReading, MonitorInfo, MotionController } from '../motion/MotionController';
 import { Hold, topClass } from '../motion/MotionMachine';
-import { ConnectionError, SimClassifier, TeachableClassifier } from '../motion/PoseClassifier';
+import {
+  ConnectionError,
+  JointClassifier,
+  SimClassifier,
+  TeachableClassifier,
+  type PoseClassifier,
+} from '../motion/PoseClassifier';
 import { handleModalNav, modalBar, modalNav } from './ModalNav';
 import { MotionView } from './MotionView';
 
@@ -50,7 +57,9 @@ type Item = { state: 'idle' | 'busy' | 'ok' | 'warn' | 'bad'; note: string; retr
 
 const IDLE: Item = { state: 'idle', note: '' };
 const CAMERA_ON: Item = { state: 'ok', note: '카메라가 켜졌어요' };
-const NO_MODEL: Item = { state: 'idle', note: '모델이 아직 없으면 학생들과 먼저 만들어야 해요 (처음 한 번)' };
+
+/** target과 loaded에 모델 주소 대신 넣는 값: 모델 없이 관절만 본다 */
+const CAMERA_ONLY = 'camera-only';
 
 /** 저절로 시작하려다 막히면 이만큼 뒤에 다시 해 본다 (ms) */
 const RETRY_MS = 5000;
@@ -95,14 +104,16 @@ export class MotionSetup {
 
   private readonly config: MotionConfig = loadMotionConfig();
   private camera: Item = IDLE;
-  private model: Item = NO_MODEL;
+  private model: Item = IDLE;
   /** 켜져 있던 카메라의 선이 빠졌다 */
   private cameraLost = false;
   private cameras: CameraInfo[] = [];
   private opened: CameraInfo | null = null;
 
-  /** 지금 컨트롤러에 올라가 있는 모델. 없으면 '' */
-  private loadedUrl = '';
+  /** model이 무엇의 상태인가. 모델 주소이거나 CAMERA_ONLY, 링크가 틀렸으면 '' */
+  private target = '';
+  /** 지금 컨트롤러에 올라가 있는 것. 모델 주소이거나 CAMERA_ONLY, 없으면 '' */
+  private loaded = '';
   private classNames: readonly string[] = [];
   private picks: Record<MotionStage, string | null> = matchLabels([]);
   /** 클래스 이름을 못 알아봐서 사람이 골라야 하는 모델인가 */
@@ -133,7 +144,7 @@ export class MotionSetup {
       <div class="panel motion-panel">
         <div data-part="bar"></div>
         <h1>📷 동작 인식 설정</h1>
-        <p class="lead">카메라 한 대와 모델 링크 하나면 돼요. 한 번 맞춰 두면 다음부터는 저절로 켜져요.</p>
+        <p class="lead">카메라 한 대만 있으면 돼요. 한 번 맞춰 두면 다음부터는 저절로 켜져요.</p>
 
         <div class="motion-main">
           <div class="motion-live">
@@ -148,7 +159,7 @@ export class MotionSetup {
               <button type="button" class="chip-btn" data-act="open-camera">📷 카메라 다시 켜기</button>
             </section>
             <section>
-              <h2>2. 모델 링크</h2>
+              <h2>2. 모델 링크 <small>없어도 돼요</small></h2>
               <div class="motion-link">
                 <input type="text" inputmode="url" autocomplete="off" spellcheck="false" data-field="model"
                   aria-label="Teachable Machine 모델 링크" placeholder="https://teachablemachine.withgoogle.com/models/…/">
@@ -207,14 +218,17 @@ export class MotionSetup {
             <option value="normal">보통 — 처음에는 이걸로</option>
             <option value="strict">깐깐하게 — 안 했는데 넘어갈 때</option>
           </select></label>
-          <p class="motion-help">그래도 안 되면 그 동작을 더 찍어 다시 학습하고, 다시 업로드한 뒤 <b>불러오기</b>를 누르세요. 카메라 자리가 학습할 때와 달라졌거나, 뒤에 다른 사람이 비쳐도 잘 못 알아봐요.</p>
+          <p class="motion-help">카메라부터 보세요. 온몸이 네모 안에 다 들어오고, 다른 사람이 안 비쳐야 해요.</p>
+          <p class="motion-help">모델을 쓸 때는 학습할 때와 카메라 자리가 같아야 해요. 그래도 안 되면 그 동작을 더 찍어 다시 학습하고, 업로드한 뒤 <b>불러오기</b>를 누르세요. 모델 없이 하는데 자주 놓치면 모델을 만들어 넣어 보세요.</p>
+          <button type="button" class="chip-btn" data-act="drop-model">📷 모델 빼고 카메라만으로 해 보기</button>
         </details>
 
         <div class="modal-foot">
           <p class="modal-foot-hint" data-part="hint" role="status"></p>
           <div class="row-buttons">
             <button type="button" class="primary-btn" data-act="start"></button>
-            <button type="button" class="chip-btn" data-act="sim">⌨️ 모델 없이 키보드로 시험</button>
+            <button type="button" class="primary-btn" data-act="camera-only"></button>
+            <button type="button" class="chip-btn" data-act="sim">⌨️ 키보드로 시험</button>
             <button type="button" class="chip-btn chip-btn--danger" data-act="stop">■ 동작 인식 끄기</button>
           </div>
         </div>
@@ -238,6 +252,11 @@ export class MotionSetup {
     navigator.mediaDevices?.addEventListener('devicechange', () => this.checkDevicesSoon());
   }
 
+  /** 이 PC에서 한 번이라도 맞춰 두었는가. 그러면 그대로 켜면 된다 */
+  private get isSetUp(): boolean {
+    return this.config.cameraOnly || this.config.modelUrl !== '';
+  }
+
   show(): void {
     // 키보드 시험은 접고 진짜 카메라로 돌아온다
     if (this.controller.isKeyboard) {
@@ -252,7 +271,7 @@ export class MotionSetup {
     this.part('bar').innerHTML = modalBar({ back: modalNav.canGoBack(this), close: true });
     this.field('sensitivity').value = this.config.sensitivity;
     // 처음 맞출 때는 카메라부터 놓아야 한다
-    (this.part('place-help') as HTMLDetailsElement).open = this.config.modelUrl === '';
+    (this.part('place-help') as HTMLDetailsElement).open = !this.isSetUp;
     this.resetChecks();
     this.controller.setMonitor((info) => this.onInfo(info));
     // 닫혀 있는 사이에 끊겼거나 저절로 다시 이어졌으면 새로 열어 상태를 맞춘다
@@ -261,12 +280,17 @@ export class MotionSetup {
     this.refresh();
   }
 
-  /** 저장된 링크로 돌아온다. 지난번에 잘못 붙여 넣고 닫은 글과 오류는 잊는다 */
+  /** 저장된 대로 돌아온다. 지난번에 잘못 붙여 넣고 닫은 글과 오류는 잊는다 */
   private restoreModel(): void {
     this.field('model').value = this.config.modelUrl;
-    if (this.config.modelUrl === '') this.model = NO_MODEL;
-    else if (this.loadedUrl === this.config.modelUrl) this.applyPicks();
-    else this.requestModel();
+    if (this.config.cameraOnly || this.config.modelUrl === '') {
+      this.requestJoints();
+    } else if (this.loaded === this.config.modelUrl) {
+      this.target = this.loaded;
+      this.applyPicks();
+    } else {
+      this.requestModel();
+    }
   }
 
   /** 어떤 길로 닫히든 여기를 지난다. 인식 중이 아니면 카메라도 끈다 */
@@ -293,7 +317,7 @@ export class MotionSetup {
   autoStart(): void {
     if (this.controller.isRunning) return;
     modalNav.open(this);
-    this.autoStarting = this.config.modelUrl !== '';
+    this.autoStarting = this.isSetUp;
     this.refresh();
     this.maybeAutoStart();
   }
@@ -311,7 +335,7 @@ export class MotionSetup {
     this.retryTimer = window.setTimeout(() => {
       if (!this.autoStarting) return;
       if (this.camera.retry === true) void this.openCamera();
-      if (this.model.retry === true) this.requestModel();
+      if (this.model.retry === true) this.restoreModel();
     }, RETRY_MS);
   }
 
@@ -369,6 +393,12 @@ export class MotionSetup {
     }
   }
 
+  /** 전에 쓰던 것이 아니어도, 화면을 보고 시작했으면 이제 이 카메라를 쓴다 */
+  private acceptCamera(): void {
+    if (this.opened !== null) this.rememberCamera(this.opened);
+    this.camera = CAMERA_ON;
+  }
+
   private rememberCamera(camera: CameraInfo): void {
     this.config.deviceId = camera.deviceId;
     this.config.deviceLabel = camera.label;
@@ -408,6 +438,7 @@ export class MotionSetup {
       void this.loadModel(parsed.url);
     } else {
       this.modelTask++;
+      this.target = '';
       this.model = { state: 'bad', note: parsed.reason };
       this.refresh();
     }
@@ -415,28 +446,87 @@ export class MotionSetup {
 
   /** 붙여 넣었거나, 고치고 Enter를 눌렀거나 칸을 벗어났다 */
   private onLinkEdited(): void {
-    if (this.field('model').value === this.requestedText) return;
+    const text = this.field('model').value;
+    if (text === this.requestedText) return;
     this.autoStarting = false;
-    this.requestModel();
+    if (text.trim() !== '') {
+      this.requestModel();
+      return;
+    }
+    // 쓰던 링크를 지웠다 — 이제 모델 없이 한다
+    if (this.config.modelUrl !== '') {
+      this.config.modelUrl = '';
+      this.config.cameraOnly = true;
+      saveMotionConfig(this.config);
+    }
+    this.requestJoints();
   }
 
-  private async loadModel(url: string): Promise<void> {
+  /** 모델이 있든 없든 카메라만으로 하기로 한다. 다음에 켤 때도 그렇게 한다 */
+  private chooseCameraOnly(): void {
+    this.config.cameraOnly = true;
+    saveMotionConfig(this.config);
+    this.requestJoints();
+  }
+
+  private loadModel(url: string): Promise<void> {
+    return this.load(
+      url,
+      '모델을 불러오는 중이에요 (처음에는 10초 넘게 걸리기도 해요)',
+      () => TeachableClassifier.load(url),
+      (classifier) => {
+        if (classifier.classNames.length < STAGES.length) {
+          classifier.dispose();
+          throw new Error(
+            `이 모델에는 클래스가 ${classifier.classNames.join(' · ')}뿐이에요. 준비 · 백스윙 · 팔로스루 · 기타를 한 모델에 모두 넣어 다시 학습해 주세요`,
+          );
+        }
+        this.useModel(classifier, url);
+      },
+    );
+  }
+
+  /** 모델 없이 관절만 본다. 이미 받고 있으면 마저 기다린다 */
+  private requestJoints(): void {
+    this.needPicks = false;
+    this.requestedText = this.field('model').value;
+    if (this.loaded === CAMERA_ONLY) {
+      this.modelTask++;
+      this.useJoints();
+      this.maybeAutoStart();
+    } else if (this.target === CAMERA_ONLY && this.model.state === 'busy') {
+      this.refresh();
+    } else {
+      void this.load(
+        CAMERA_ONLY,
+        '카메라만으로 알아볼 준비를 하고 있어요 (처음에는 10초 넘게 걸리기도 해요)',
+        () => JointClassifier.load(),
+        (classifier) => {
+          this.controller.setClassifier(classifier);
+          this.useJoints();
+        },
+      );
+    }
+  }
+
+  /** 내려받아서 쓴다. 받는 사이에 다른 것을 시켰으면 버린다 */
+  private async load<T extends PoseClassifier>(
+    target: string,
+    note: string,
+    download: () => Promise<T>,
+    use: (classifier: T) => void,
+  ): Promise<void> {
     const task = ++this.modelTask;
-    this.model = { state: 'busy', note: '모델을 불러오는 중이에요 (처음에는 10초 넘게 걸리기도 해요)' };
+    this.target = target;
+    this.model = { state: 'busy', note };
     this.refresh();
     try {
-      const classifier = await TeachableClassifier.load(url);
+      const classifier = await download();
       if (task !== this.modelTask) {
         classifier.dispose();
         return;
       }
-      if (classifier.classNames.length < STAGES.length) {
-        classifier.dispose();
-        throw new Error(
-          `이 모델에는 클래스가 ${classifier.classNames.join(' · ')}뿐이에요. 준비 · 백스윙 · 팔로스루 · 기타를 한 모델에 모두 넣어 다시 학습해 주세요`,
-        );
-      }
-      this.useModel(classifier, url);
+      use(classifier);
     } catch (e) {
       if (task !== this.modelTask) return;
       this.model = {
@@ -449,14 +539,24 @@ export class MotionSetup {
     this.maybeAutoStart();
   }
 
+  private useJoints(): void {
+    this.loaded = this.target = CAMERA_ONLY;
+    const next =
+      this.config.modelUrl === '' ? '모델을 만들었으면 링크를 붙여 넣으세요' : '모델을 다시 쓰려면 불러오기를 누르세요';
+    this.model = { state: 'ok', note: `모델 없이 카메라만으로 알아보고 있어요. ${next}` };
+    this.resetChecks();
+    this.refresh();
+  }
+
   private useModel(classifier: TeachableClassifier, url: string): void {
-    this.loadedUrl = url;
+    this.loaded = url;
     this.classNames = classifier.classNames;
     this.picks = matchLabels(this.classNames, this.config.labels);
     // 어느 클래스가 무슨 동작인지 모르는 채로 게임을 이어 갈 수는 없다
     if (completeLabels(this.picks) === null) this.stopRunning();
     this.controller.setClassifier(classifier);
     this.config.modelUrl = url;
+    this.config.cameraOnly = false;
     // 불러오는 사이에 창을 닫았다 다시 열었으면 칸에는 옛 링크가 적혀 있다
     this.field('model').value = url;
     this.applyPicks();
@@ -503,7 +603,7 @@ export class MotionSetup {
       this.cameraLost = lost;
       this.refresh();
     }
-    const tuning = tuningFor(this.config.sensitivity);
+    const { tuning } = this.controller.machine;
     this.view.update(this.config.homeX ?? 0.5, tuning.zoneDeadzone, reading?.bodyX ?? null);
     if (reading === null || !isUsable(this.model)) {
       this.setText('live-note', trouble === 'engine' ? '인식이 멈췄어요. 새로고침(F5)해 주세요' : '');
@@ -521,7 +621,9 @@ export class MotionSetup {
         this.onStageSeen(stage, reading);
       }
       const li = this.element.querySelector<HTMLElement>(`[data-check="${stage}"]`)!;
-      const p = reading.classes.find((c) => sameLabel(c.className, labels[stage]))?.probability ?? 0;
+      // 모델이 없으면 확률도 없다. 알아봤는지만 보여 준다
+      const seen = this.target === CAMERA_ONLY ? Number(now) : 0;
+      const p = reading.classes.find((c) => sameLabel(c.className, labels[stage]))?.probability ?? seen;
       li.querySelector<HTMLElement>('.motion-check-bar')!.style.width = `${Math.round(p * 100)}%`;
       li.classList.toggle('is-now', now);
     }
@@ -550,6 +652,9 @@ export class MotionSetup {
     const running = this.controller.isRunning;
     const cameraReady = isUsable(camera) && !cameraLost;
     const ready = cameraReady && isUsable(model);
+    const busy = model.state === 'busy';
+    /** 모델을 쓰고 있거나 받고 있는가. 아니면 카메라만으로 시작할 수 있다 */
+    const withModel = this.target !== CAMERA_ONLY && (busy || isUsable(model));
 
     const select = this.field('camera');
     const selected = isUsable(camera) ? this.opened?.deviceId : '';
@@ -566,10 +671,10 @@ export class MotionSetup {
     this.view.element.classList.toggle('is-off', !cameraReady);
     this.setNote('camera-note', this.cameraNote());
 
-    (this.act('load') as HTMLButtonElement).disabled = model.state === 'busy';
-    this.act('how-to').hidden = this.config.modelUrl !== '' || model.state === 'busy' || isUsable(model);
+    (this.act('load') as HTMLButtonElement).disabled = busy && withModel;
+    this.act('how-to').hidden = this.config.modelUrl !== '' || withModel;
     this.setNote('model-note', model);
-    this.part('picks').hidden = !this.needPicks || model.state === 'busy';
+    this.part('picks').hidden = !this.needPicks || busy;
     if (this.needPicks) {
       for (const stage of STAGES) {
         const el = this.element.querySelector<HTMLSelectElement>(`[data-pick="${stage}"]`)!;
@@ -584,11 +689,20 @@ export class MotionSetup {
       this.element.querySelector(`[data-check="${stage}"]`)!.classList.toggle('is-done', this.checked.has(stage));
     }
 
+    // 단추를 둘로 나눈다. 하나의 글만 바꾸면, 링크를 고치고 바로 누를 때 누르는 사이에
+    // 뜻이 바뀌어 원하지 않은 쪽으로 시작한다
+    const resume = running && isUsable(model) ? '▶ 이어서 하기' : null;
     const startBtn = this.act('start') as HTMLButtonElement;
+    startBtn.hidden = !withModel;
     startBtn.disabled = !ready;
-    startBtn.textContent = running ? '▶ 이어서 하기' : '▶ 동작 인식 시작';
+    startBtn.textContent = resume ?? '▶ 동작 인식 시작';
+    const cameraOnlyBtn = this.act('camera-only') as HTMLButtonElement;
+    cameraOnlyBtn.hidden = withModel;
+    cameraOnlyBtn.disabled = !cameraReady || (busy && this.autoStarting);
+    cameraOnlyBtn.textContent = resume ?? '▶ 카메라만으로 시작';
+    this.act('drop-model').hidden = !withModel || busy;
     this.act('stop').hidden = !running;
-    this.act('sim').hidden = running || isUsable(model) || model.state === 'busy';
+    this.act('sim').hidden = running || withModel;
     this.setText('hint', this.hint(ready, cameraReady));
   }
 
@@ -609,18 +723,23 @@ export class MotionSetup {
     if (this.autoStarting && this.model.retry === true) return '인터넷이 연결되면 저절로 시작해요';
     if (this.autoStarting && this.camera.state !== 'warn' && this.model.state !== 'bad') {
       return cameraReady || this.camera.state === 'busy'
-        ? '저장된 설정으로 준비하고 있어요. 다 되면 저절로 시작해요'
+        ? '준비하고 있어요. 다 되면 저절로 시작해요'
         : '카메라가 켜지면 저절로 시작해요';
     }
     if (ready) {
       return this.checked.size === STAGES.length
-        ? "세 동작을 모두 알아봤어요! 이제 '동작 인식 시작'을 누르세요"
+        ? '세 동작을 모두 알아봤어요! 이제 시작하면 돼요'
         : '시작할 수 있어요. 3번을 먼저 해 보면 더 확실해요';
     }
     if (!cameraReady) return this.camera.state === 'busy' ? '카메라를 켜고 있어요' : '1번 카메라를 먼저 켜 주세요';
-    if (this.model.state === 'busy') return '모델을 불러오고 있어요';
-    if (this.model.state === 'idle') return '2번에 모델 링크를 붙여 넣어 주세요';
-    return this.needPicks ? '2번에서 동작마다 맞는 클래스를 골라 주세요' : '2번의 빨간 글을 보고 링크를 고쳐 주세요';
+    const cameraOnly = this.target === CAMERA_ONLY;
+    if (this.model.state === 'busy') {
+      return cameraOnly ? '준비하고 있어요. 지금 시작을 눌러 두어도 돼요' : '모델을 불러오고 있어요';
+    }
+    if (this.needPicks) return '2번에서 동작마다 맞는 클래스를 골라 주세요';
+    return cameraOnly
+      ? '인터넷을 확인해 주세요. 시작을 눌러 두면 연결되는 대로 시작해요'
+      : '2번의 빨간 글을 보고 링크를 고치거나, 카메라만으로 시작하세요';
   }
 
   private setNote(name: string, item: Item): void {
@@ -693,15 +812,22 @@ export class MotionSetup {
         break;
       }
       case 'start':
-        // 전에 쓰던 것이 아니어도, 화면을 보고 시작했으면 이제 이 카메라를 쓴다
-        if (this.opened !== null) this.rememberCamera(this.opened);
-        this.camera = CAMERA_ON;
+        this.acceptCamera();
         this.start();
+        break;
+      case 'camera-only':
+        this.acceptCamera();
+        this.autoStarting = true;
+        this.chooseCameraOnly();
+        break;
+      case 'drop-model':
+        this.autoStarting = false;
+        this.chooseCameraOnly();
         break;
       case 'sim':
         this.modelTask++;
-        this.model = NO_MODEL;
-        this.loadedUrl = '';
+        this.model = IDLE;
+        this.loaded = this.target = '';
         this.controller.closeCamera();
         this.controller.setClassifier(new SimClassifier(() => this.controller.machine.hand));
         this.controller.setLabels(DEFAULT_LABELS);

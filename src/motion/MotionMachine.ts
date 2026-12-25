@@ -106,6 +106,11 @@ const MIN_LEAN = 0.12;
 const ARM_BACK_DEG = 40;
 /** 백스윙 뒤에 던지는 팔이 앞으로 이만큼 올라갔으면 팔로스루다 (도) */
 const ARM_FOLLOW_DEG = 60;
+/**
+ * 팔을 카메라 쪽으로 뻗으면 PoseNet이 두 팔을 바꿔 읽을 때가 있다. 반대 팔이 앞으로 이만큼
+ * 올라가 있으면 바뀐 것으로 본다 (도). 던질 때 균형 잡는 팔은 어깨 높이(90°)쯤이다
+ */
+const SWAPPED_ARM_DEG = 110;
 /** 준비 자세에서는 팔이 이만큼 올라가지 않는다 (도). 모형으로 잰 준비 자세는 가장 높아도 74°였다 */
 const READY_ARM_DEG = 80;
 /** 던질 때는 팔이 뒤에서 앞으로 이 안에 넘어온다 (ms). 백스윙만 해 보고 준비 자세로 돌아오는 팔은 이보다 느리다 */
@@ -163,8 +168,11 @@ export type MotionReading = {
   armDeg: number | null;
   /** 그 팔이 몸 앞에 있는가 뒤에 있는가. 모르면 null */
   armSide: 'front' | 'back' | null;
-  /** 관절로 본 던지는 팔: 뒤나 앞으로 또렷이 올라갔다 / 카메라 반대쪽 팔이라 뒤로 간 것이 가려졌을 수 있다 */
-  arm: 'back' | 'front' | 'hidden' | null;
+  /**
+   * 관절로 본 던지는 팔: 뒤나 앞으로 또렷이 올라갔다 / 카메라 반대쪽 팔이라 뒤로 간 것이 가려졌을 수 있다 /
+   * 앞으로 높이 올라갔는데 반대 팔로 읽혔다
+   */
+  arm: 'back' | 'front' | 'hidden' | 'swapped' | null;
 };
 
 /**
@@ -379,24 +387,32 @@ export class MotionMachine {
     const pose = armPose(frame, this.hand);
     const side = pose === null ? null : this.sideOf(pose);
     // 모델이 준비라고 보는 장면은 팔이 준비 자세보다 확실히 높아야 팔로스루로 친다
-    const arm = useJoints ? this.placeArm(pose, side, is('ready') ? READY_ARM_DEG : ARM_FOLLOW_DEG) : null;
+    const arm = useJoints ? this.placeArm(frame, pose, side, is('ready') ? READY_ARM_DEG : ARM_FOLLOW_DEG) : null;
     const hanging = useJoints && pose !== null && pose.deg <= ARM_DOWN_DEG;
     const ready = useJoints && hands !== null && isReadyHands(hands);
     const seen = {
-      ready: ready || (is('ready') && arm !== 'back' && arm !== 'front'),
+      ready: ready || (is('ready') && (arm === null || arm === 'hidden')),
       backswing: arm === 'back' || (is('backswing') && !ready && arm !== 'front'),
       // 두 손을 모아 높이 내민 준비 자세도 팔 각도만 보면 팔로스루 같다
-      follow: !ready && (arm === 'front' || (is('follow') && arm !== 'back' && !hanging)),
+      follow: !ready && (arm === 'front' || arm === 'swapped' || (is('follow') && arm !== 'back' && !hanging)),
     };
     if (hands !== null && seen.ready && !isBehindBack(hands)) this.learnFront(hands);
     return { seen, armDeg: pose?.deg ?? null, armSide: side, arm };
   }
 
-  private placeArm(pose: ArmPose | null, side: MotionReading['armSide'], frontDeg: number): MotionReading['arm'] {
+  private placeArm(
+    frame: PoseFrame,
+    pose: ArmPose | null,
+    side: MotionReading['armSide'],
+    frontDeg: number,
+  ): MotionReading['arm'] {
     if (pose !== null && side === 'back' && pose.deg >= ARM_BACK_DEG) return 'back';
     if (pose !== null && side === 'front' && pose.deg >= frontDeg) return 'front';
     const down = pose === null || pose.deg <= ARM_DOWN_DEG;
-    return down && this.isFarArm ? 'hidden' : null;
+    if (down && this.isFarArm) return 'hidden';
+    const other = armPose(frame, this.hand === 'right' ? 'left' : 'right');
+    const swapped = other !== null && other.deg >= SWAPPED_ARM_DEG && this.sideOf(other) === 'front';
+    return swapped ? 'swapped' : null;
   }
 
   /** 던지는 팔이 카메라 반대쪽인가 (카메라가 오른쪽 앞일 때의 왼손잡이) */
@@ -668,7 +684,8 @@ const NOBODY: MotionReading = {
 /** 팔은 못 본 셈 친다. 모델이 알아본 것만 남긴다 */
 function withoutArm(r: MotionReading): MotionReading {
   const { ready, backswing, follow } = r.seen;
-  const seen = { ready, backswing: backswing && r.arm !== 'back', follow: follow && r.arm !== 'front' };
+  const byArm = r.arm === 'front' || r.arm === 'swapped';
+  const seen = { ready, backswing: backswing && r.arm !== 'back', follow: follow && !byArm };
   return { seen, armDeg: null, armSide: null, arm: null };
 }
 

@@ -1,7 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createTeachable } from '@teachablemachine/pose';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { Handedness } from '../rules/pinLayout';
 import { MotionMachine, type MotionEvent } from './MotionMachine';
-import { ConnectionError, readLabels, readWeightsPath, simulatePose, TeachableClassifier } from './PoseClassifier';
+import {
+  ConnectionError,
+  JointClassifier,
+  readLabels,
+  readWeightsPath,
+  simulatePose,
+  TeachableClassifier,
+} from './PoseClassifier';
+
+vi.mock('@teachablemachine/pose', () => ({ createTeachable: vi.fn() }));
 
 describe('readLabels', () => {
   it('포즈 모델이면 클래스 이름을 돌려준다', () => {
@@ -64,6 +74,42 @@ describe('모델 받기에 실패했을 때', () => {
     const e = await failure(async () => new Response('Not Found', { status: 404 }));
     expect(e).not.toBeInstanceOf(ConnectionError);
     expect(e.message).toContain('이 링크에 모델이 없어요');
+  });
+});
+
+describe('모델 없이 카메라만으로 할 때', () => {
+  const canvas = {} as HTMLCanvasElement;
+  const net = { estimatePose: vi.fn(), dispose: vi.fn() };
+
+  beforeEach(() => {
+    vi.stubGlobal('document', { createElement: () => ({}) });
+    vi.spyOn(console, 'error').mockImplementation(() => undefined);
+    net.estimatePose.mockReset().mockResolvedValue({ pose: undefined });
+  });
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
+  it('관절만 돌려주고 확률은 없다', async () => {
+    vi.mocked(createTeachable).mockResolvedValue(net as never);
+    const classifier = await JointClassifier.load();
+    // 첫 학생이 기다리지 않게 미리 한 번 돌려 둔다
+    expect(net.estimatePose).toHaveBeenCalledTimes(1);
+    expect(await classifier.estimate(canvas)).toEqual({ classes: [], keypoints: [] });
+
+    const keypoints = [{ part: 'nose', score: 0.9, position: { x: 1, y: 2 } }];
+    net.estimatePose.mockResolvedValue({ pose: { keypoints } });
+    expect(await classifier.estimate(canvas)).toEqual({ classes: [], keypoints });
+    classifier.dispose();
+    expect(net.dispose).toHaveBeenCalledTimes(1);
+  });
+
+  it('관절 인식 부품을 못 받으면 다시 해 볼 수 있다고 알린다', async () => {
+    vi.mocked(createTeachable).mockRejectedValue(new TypeError('Failed to fetch'));
+    const e: unknown = await JointClassifier.load().catch((x: unknown) => x);
+    expect(e).toBeInstanceOf(ConnectionError);
+    expect((e as Error).message).toContain('관절 인식 부품');
   });
 });
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { armPose, bodyCenterX, handsPose, isHomeXValid, swingPower, zoneOf } from './geometry';
+import { armPose, bodyCenterX, handsPose, isBehindBack, isHomeXValid, swingPower, zoneOf } from './geometry';
 import type { Keypoint, PoseFrame } from './types';
 
 function kp(part: string, x: number, y: number, score = 0.9): Keypoint {
@@ -33,6 +33,13 @@ describe('bodyCenterX', () => {
 
   it('아무 관절도 없으면 null', () => {
     expect(bodyCenterX(frame([]))).toBeNull();
+  });
+
+  it('좌표나 점수가 숫자가 아닌 관절은 안 보이는 것으로 친다', () => {
+    const shoulders = [kp('leftShoulder', 80, 50), kp('rightShoulder', 120, 50)];
+    expect(bodyCenterX(frame([kp('leftHip', NaN, 100), kp('rightHip', 20, 100), ...shoulders]))).toBeCloseTo(0.5);
+    expect(bodyCenterX(frame([kp('leftHip', 20, 100, NaN), kp('rightHip', 20, 100), ...shoulders]))).toBeCloseTo(0.5);
+    expect(bodyCenterX(frame([kp('leftHip', NaN, NaN)]))).toBeNull();
   });
 });
 
@@ -124,6 +131,31 @@ describe('handsPose', () => {
     expect(h.gap).toBeCloseTo(0.1);
     expect(h.low).toBeCloseTo(0.5);
     expect(h.high).toBeCloseTo(0.5);
+  });
+
+  it('몸통이 거의 안 보여도 터무니없이 큰 값이 되지 않는다', () => {
+    const flat = frame([
+      kp('leftShoulder', 120, 149),
+      kp('rightShoulder', 80, 149),
+      kp('leftHip', 115, 150),
+      kp('rightHip', 85, 150),
+      kp('leftWrist', 60, 120),
+      kp('rightWrist', 20, 120),
+    ]);
+    expect(handsPose(flat)!.lean).toBe(-1.5);
+  });
+
+  it('손이 얼굴이 보는 쪽과 반대에 있으면 뒷짐이다', () => {
+    const withNose = (hands: number, nose: number): PoseFrame => {
+      const f = body(hands, hands);
+      return { ...f, keypoints: [...f.keypoints, kp('nose', 100 + nose, 30)] };
+    };
+    expect(isBehindBack(handsPose(withNose(40, -15))!)).toBe(true);
+    expect(isBehindBack(handsPose(withNose(-40, 15))!)).toBe(true);
+    expect(isBehindBack(handsPose(withNose(-40, -15))!)).toBe(false);
+    // 카메라를 마주 보고 있거나 코가 안 보이면 어느 쪽인지 모른다
+    expect(isBehindBack(handsPose(withNose(40, -2))!)).toBe(false);
+    expect(isBehindBack(handsPose(body(40, 40))!)).toBe(false);
   });
 
   it('한 손이라도 안 보이면 null', () => {

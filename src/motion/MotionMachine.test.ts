@@ -15,6 +15,8 @@ type Pose = {
   arm?: number;
   /** 반대 팔. 함께 주면 '앞'이 어느 쪽인지 알 수 있다 */
   other?: number;
+  /** 코가 두 어깨 가운데에서 비켜난 거리 (px, 화면 오른쪽이 +). 얼굴이 보는 쪽이다 */
+  nose?: number;
 };
 
 /** 두 손을 모아 앞으로 내민 준비 자세 — 관절까지 다 보인다 */
@@ -24,7 +26,7 @@ function kp(part: string, x: number, y: number): Keypoint {
   return { part, score: 0.9, position: { x, y } };
 }
 
-function frame(t: number, { label = null, p = 0.95, x = 100, arm, other }: Pose): PoseFrame {
+function frame(t: number, { label = null, p = 0.95, x = 100, arm, other, nose }: Pose): PoseFrame {
   const classes =
     label === null
       ? [{ className: '기타', probability: 0.95 }]
@@ -41,6 +43,7 @@ function frame(t: number, { label = null, p = 0.95, x = 100, arm, other }: Pose)
   };
   if (arm !== undefined) reach('left', 110, arm);
   if (other !== undefined) reach('right', 90, other);
+  if (nose !== undefined) keypoints.push(kp('nose', 100 + nose, 45));
   return { classes, keypoints, width: SIZE, height: SIZE, t };
 }
 
@@ -78,6 +81,10 @@ class Actor {
 
 function types(events: readonly MotionEvent[]): string[] {
   return events.map((e) => e.type);
+}
+
+function powerOf(events: readonly MotionEvent[]): number | undefined {
+  return events.flatMap((e) => (e.type === 'throw' ? [e.power] : []))[0];
 }
 
 function steps(events: readonly MotionEvent[]): string[] {
@@ -159,10 +166,14 @@ describe('MotionMachine — 던지기', () => {
   it('백스윙 뒤에 다시 준비 자세로 돌아오면 백스윙부터 다시 본다', () => {
     const a = new Actor();
     a.hold(900, { label: '준비' });
-    a.hold(300, { label: '백스윙', arm: 90 });
-    a.hold(900, { label: '준비' });
+    a.hold(300, { label: '백스윙' });
+    a.hold(300, { label: '준비' });
+    expect(a.m.snapshot.backswingDone).toBe(true); // 스쳐 지나간 것일 수 있다
+    a.hold(400, { label: '준비' });
     expect(a.m.snapshot.backswingDone).toBe(false);
-    expect(types(a.hold(300, { label: '팔로스루', arm: 130 }))).not.toContain('throw');
+    expect(a.hold(500, { label: '팔로스루' })).toEqual([]);
+    a.hold(300, { label: '백스윙' });
+    expect(types(a.hold(300, { label: '팔로스루' }))).toEqual(['throw']);
   });
 
   it('준비 자세로 오래 겨누는 동안은 재촉하지 않고, 풀고 나서 시간이 지나면 처음으로 돌아간다', () => {
@@ -247,6 +258,17 @@ describe('MotionMachine — 세기', () => {
   });
 });
 
+describe('MotionMachine — 팔로스루 세기', () => {
+  it('앞으로 올라오는 길에 있던 낮은 팔은 세기에 넣지 않는다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    a.hold(300, { label: '백스윙', arm: 10 });
+    a.hold(100, { arm: -35 });
+    a.hold(50, { label: '팔로스루', arm: -150 }); // 꼭대기는 한 장면만 보이고, 그 뒤로는 팔이 가린다
+    expect(powerOf(a.hold(200, { label: '팔로스루' }))).toBeGreaterThan(0.8);
+  });
+});
+
 describe('MotionMachine — 관절로 알아보기', () => {
   it('분류 확률이 모자라도 팔이 뒤로 갔다가 앞으로 높이 올라가면 던진다', () => {
     const a = new Actor();
@@ -322,6 +344,109 @@ describe('MotionMachine — 관절로 알아보기', () => {
     expect(types(a.events)).toEqual(['locked', 'backswing', 'throw']);
   });
 
+  it('백스윙만 해 보고 준비 자세로 돌아온 것은 던진 게 아니다', () => {
+    const a = new Actor();
+    a.hold(900, { ...READY, label: null });
+    a.hold(300, { arm: 70, other: -30 });
+    a.hold(400, { arm: 10, other: -50 });
+    a.hold(1500, { arm: -70, other: -70 });
+    expect(types(a.events)).toEqual(['locked', 'backswing']);
+    // 연습을 마치고 제대로 던진다
+    a.hold(300, { arm: 70, other: -30 });
+    a.hold(100, { arm: 0, other: -30 });
+    a.hold(400, { arm: -120, other: 0 });
+    expect(types(a.events)).toEqual(['locked', 'backswing', 'backswing', 'throw']);
+  });
+
+  it.each([
+    ['준비 자세보다 높이 올라왔으면', { arm: -85, other: -85 }, ['throw']],
+    ['한 걸음 앞으로 나가 있으면', { arm: -70, other: -70, x: 88 }, ['throw']],
+    ['뒤로 물러나 있으면 준비 자세로 돌아온 것이라', { arm: -70, other: -70, x: 112 }, []],
+  ])('팔이 천천히 올라와 두 손이 모여 보일 때: %s 그렇게 본다', (_, pose, expected) => {
+    const a = new Actor();
+    a.hold(900, { ...READY, label: null });
+    a.hold(300, { arm: 70, other: -30 });
+    a.hold(400, { arm: 10, other: -50 });
+    expect(types(a.hold(300, pose))).toEqual(expected);
+  });
+
+  it('모델이 준비라고 보면 내민 팔이 꽤 높아도 준비 자세다. 아주 높으면 아니다', () => {
+    const a = new Actor();
+    a.hold(900, READY); // 어느 쪽이 앞인지 배운다
+    a.m.arm();
+    a.hold(900, { label: '준비', arm: -100 });
+    expect(a.m.phase).toBe('aim');
+    a.hold(900, { label: '준비', arm: -70 });
+    expect(a.m.phase).toBe('swing');
+  });
+
+  it('팔을 늘어뜨리고 있는데 모델이 팔로스루라고 하면 믿지 않는다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    a.hold(300, { arm: 70 });
+    expect(a.hold(500, { label: '팔로스루', arm: 10 })).toEqual([]);
+    expect(types(a.hold(300, { label: '팔로스루', arm: -120 }))).toEqual(['throw']);
+  });
+
+  it('팔을 옆으로 들어 머리 위로 넘긴 것은 던지기가 아니다', () => {
+    const a = new Actor();
+    a.hold(900, READY);
+    for (const arm of [50, 75, 100, 125]) a.hold(100, { arm });
+    a.hold(600, { arm: 160 });
+    a.hold(300, { arm: 90 });
+    expect(types(a.events)).not.toContain('throw');
+    // 팔을 내렸으면 다시 던질 수 있다
+    a.hold(300, { arm: 10 });
+    a.hold(300, { arm: 70 });
+    a.hold(100, { arm: 0 });
+    expect(types(a.hold(400, { arm: -120 }))).toEqual(['throw']);
+  });
+
+  it('카메라 쪽 팔(오른손잡이)은 뒤로 가면 보인다 — 내렸다가 들기만 한 것은 던지기가 아니다', () => {
+    const a = new Actor();
+    a.hold(900, { ...READY, label: null });
+    a.hold(1000, { arm: 8, other: 8 });
+    a.hold(600, { arm: -120, other: 8 });
+    expect(types(a.events)).toEqual(['locked']);
+  });
+
+  it('왼손잡이가 준비 자세를 풀고 한참 서 있다가 팔을 들면 던진 것이 아니다', () => {
+    const a = new Actor();
+    a.m.hand = 'left';
+    a.hold(900, { ...READY, label: null });
+    a.hold(4500, { arm: 20, other: 8 });
+    // 팔을 내린 것이 백스윙이었을 수도 있으니 잠깐은 기다려 보지만, 자꾸 되풀이해 짐작하지는 않는다
+    expect(types(a.events)).toEqual(['locked', 'backswing']);
+    expect(a.m.snapshot.backswingDone).toBe(false);
+    expect(a.hold(500, { arm: 20, other: -125 })).toEqual([]);
+  });
+
+  it('뒷짐 지고 선 것은 준비 자세가 아니다', () => {
+    const a = new Actor();
+    expect(a.hold(2000, { arm: 30, other: 30, nose: -8 })).toEqual([]);
+    expect(types(a.hold(900, { arm: 30, other: 30, nose: 8 }))).toEqual(['locked']); // 카메라가 왼쪽 앞에 있을 때의 준비 자세
+  });
+
+  it('모델이 뒷짐을 준비라고 해도 앞뒤를 거꾸로 배우지 않는다', () => {
+    const m = new MotionMachine();
+    for (let t = 0; t < 500; t += 50) m.read(frame(t, { label: '준비', arm: 30, other: 30, nose: -8 }));
+    expect(m.read(frame(500, { arm: 70 })).armSide).toBeNull();
+    for (let t = 550; t < 1000; t += 50) m.read(frame(t, { ...READY, nose: -8 }));
+    expect(m.read(frame(1000, { arm: 70 })).armSide).toBe('back');
+  });
+
+  it('좌표가 숫자가 아닌 장면이 섞여도 그 뒤로 멀쩡히 알아본다', () => {
+    const a = new Actor();
+    a.hold(300, READY);
+    const broken = frame(a.t, READY);
+    a.m.push({ ...broken, keypoints: broken.keypoints.map((k) => ({ ...k, position: { x: NaN, y: NaN } })) });
+    a.t += 50;
+    a.hold(600, READY);
+    a.hold(300, { arm: 70 });
+    a.hold(500, { arm: -120 });
+    expect(types(a.events)).toEqual(['locked', 'backswing', 'throw']);
+  });
+
   it('느린 PC(초당 5장)에서 백스윙이 한 장면에만 잡혀도 알아본다', () => {
     const a = new Actor(new MotionMachine(), 200);
     a.hold(1400, READY);
@@ -388,10 +513,13 @@ describe('MotionMachine — 서는 위치', () => {
     expect(steps(a.hold(1000, { x: 150 }))).toEqual(['right', 'right']);
   });
 
-  it('느린 PC에서도 한 번에 몰아서 옮기지 않는다', () => {
-    const a = new Actor(new MotionMachine(), 500);
-    a.hold(1500, {});
-    expect(steps(a.hold(3000, { x: 50 })).length).toBeLessThanOrEqual(4);
+  it('화면이 한참 멈췄다 돌아와도 그동안 못 옮긴 칸을 몰아서 옮기지 않는다', () => {
+    const a = new Actor();
+    a.hold(500, {});
+    a.hold(100, { x: 50 });
+    a.t += 5000;
+    expect(steps(a.hold(50, { x: 50 }))).toEqual(['left']);
+    expect(steps(a.hold(600, { x: 50 }))).toEqual(['left']);
   });
 
   it('가운데에 선 적이 없으면 옮기지 않는다 (걸어 들어오는 사람, 던지고 앞으로 나온 사람)', () => {
@@ -458,6 +586,64 @@ describe('MotionMachine — 서는 위치', () => {
     expect(steps(a.hold(1000, { x: 100 }))).toEqual(['right', 'right']);
   });
 
+  it('바닥 표시가 화면 가운데에서 조금 벗어나 있으면 선 곳을 가운데로 삼는다', () => {
+    const a = new Actor();
+    a.hold(600, { x: 117 });
+    expect(a.m.homeX).toBeCloseTo(0.585);
+    expect(steps(a.hold(2000, { x: 123 }))).toEqual([]); // 가만히 서 있어도 몸은 조금씩 흔들린다
+    expect(steps(a.hold(1000, { x: 145 }))).toEqual(['right', 'right']);
+  });
+
+  it('걸어서 가운데를 지나가는 중이면 자리를 잡은 것으로 보지 않는다', () => {
+    const a = new Actor();
+    for (let x = 82; x <= 118; x += 2) a.hold(50, { x });
+    expect(a.m.snapshot.settled).toBe(false);
+    expect(steps(a.hold(2000, { x: 160 }))).toEqual([]);
+  });
+
+  it('던지고 한 걸음 앞에 서 있어도 거기를 가운데로 삼지 않는다', () => {
+    const a = new Actor();
+    a.throwBall();
+    a.m.arm();
+    a.hold(3000, { x: 82 });
+    expect(a.m.homeX).toBeCloseTo(0.5);
+    expect(steps(a.hold(2000, { x: 103 }))).toEqual([]);
+    expect(a.throwBall()).not.toBeNull();
+  });
+
+  it('카메라를 바꾸는 등 밖에서 자리를 정해 주면, 선 곳에 다시 맞춘다', () => {
+    const a = new Actor();
+    a.throwBall();
+    a.m.homeX = 0.5;
+    a.m.arm();
+    a.hold(600, { x: 117 });
+    expect(a.m.homeX).toBeCloseTo(0.585);
+  });
+
+  it.each([
+    ['시간이 지나면', { x: 65 }, 5500],
+    ['비켜서면', { x: 100 }, 2000],
+  ])('바닥 표시 옆에서 손을 모으고 기다렸을 뿐이면, %s 던지는 자리를 되돌린다', (_, pose, ms) => {
+    const a = new Actor();
+    a.hold(1800, { label: '준비', x: 65 });
+    expect(a.m.homeX).toBeCloseTo(0.325);
+    a.hold(ms, pose);
+    expect(a.m.phase).toBe('aim');
+    expect(a.m.homeX).toBeCloseTo(0.5);
+    expect(steps(a.hold(2000, { x: 100 }))).toEqual([]);
+    expect(a.throwBall()).not.toBeNull();
+  });
+
+  it('옆에 선 채 팔을 들면 던지려는 것이다 — 가운데로 돌아올 때까지 위치를 그만 옮긴다', () => {
+    const a = new Actor();
+    a.hold(500, {});
+    expect(steps(a.hold(1000, { x: 70 }))).toEqual(['left', 'left']);
+    a.hold(300, { x: 70, arm: 70 });
+    expect(steps(a.hold(3000, { x: 70 }))).toEqual([]);
+    a.hold(600, { x: 100 });
+    expect(steps(a.hold(1000, { x: 70 }))).toEqual(['left', 'left']);
+  });
+
   it('너무 가장자리는 던지는 자리로 삼지 않는다', () => {
     const a = new Actor();
     a.hold(4000, { label: '준비', x: 25 });
@@ -479,6 +665,13 @@ describe('Hold', () => {
     const h = new Hold();
     for (let t = 0; t <= 1000; t += 50) h.update(t % 150 === 0, t);
     expect(h.passed(600)).toBe(false);
+  });
+
+  it('자세가 깜빡인 뒤라도 진짜 자세를 하면 그때부터 제시간에 통과한다', () => {
+    const h = new Hold();
+    for (let t = 0; t < 1000; t += 50) h.update(t % 200 === 0, t);
+    for (let t = 1000; t <= 1400; t += 50) h.update(true, t);
+    expect(h.passed(400)).toBe(true);
   });
 
   it('화면이 한참 멈췄다 돌아오면 새로 잰다', () => {

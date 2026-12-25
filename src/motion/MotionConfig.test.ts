@@ -33,6 +33,8 @@ describe('tuningFor', () => {
   it('쉽게일수록 낮은 확률도 받아 준다', () => {
     expect(tuningFor('easy').minProbability).toBeLessThan(tuningFor('normal').minProbability);
     expect(tuningFor('normal').minProbability).toBeLessThan(tuningFor('strict').minProbability);
+    expect(tuningFor('easy').readyHoldMs).toBeLessThan(tuningFor('normal').readyHoldMs);
+    expect(tuningFor('normal').readyHoldMs).toBeLessThan(tuningFor('strict').readyHoldMs);
   });
 
   it('깐깐하게는 관절 없이 모델이 본 것만 인정한다', () => {

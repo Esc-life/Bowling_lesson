@@ -102,7 +102,7 @@ export class ExperienceScreen {
     const body = motionOn
       ? `<div class="experience-next-desc">두 손을 모아 앞으로 → 팔을 뒤로 → 앞으로 높이!<br>
            <small>옆으로 비켜서면 공이 그쪽으로 옮겨 가요</small></div>
-         <button type="button" class="text-btn" data-hand="${hand === 'right' ? 'left' : 'right'}">${
+         <button type="button" class="chip-btn" data-hand="${hand === 'right' ? 'left' : 'right'}">${
            hand === 'right' ? '✋ 왼손으로 던질래요' : '✋ 왼손 (오른손으로 바꾸기)'
          }</button>`
       : `<div class="experience-next-desc">동작 인식이 꺼져 있어요</div>

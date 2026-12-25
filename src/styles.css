@@ -3280,6 +3280,7 @@ button:disabled {
 
 .motion-message {
   min-height: 1.3em;
+  word-break: keep-all;
   margin-top: 10px;
   font-family: var(--font-display);
   font-size: 24px;
@@ -3758,5 +3759,56 @@ button:disabled {
   /* 안내판이 아래쪽 한 줄 안내를 덮는다. 할 일은 안내판에도 적혀 있다 */
   #ui:has(.motion-hud:not([hidden])) .hud-hint {
     display: none;
+  }
+}
+
+/* 눕힌 휴대폰은 높이가 모자라 안내판과 카드가 레인과 단추를 덮는다. 단계와 할 일만 작게 남긴다 */
+@media (orientation: landscape) and (max-height: 500px) {
+  .motion-hud {
+    right: auto;
+    left: 8px;
+    bottom: 8px;
+    width: 190px;
+    padding: 8px;
+  }
+
+  .motion-hud .motion-view,
+  .motion-hud .motion-keys,
+  .motion-hud .motion-settings-btn,
+  #ui:has(.motion-hud:not([hidden])) .hud-hint {
+    display: none;
+  }
+
+  .motion-steps {
+    flex-direction: column;
+    gap: 4px;
+  }
+
+  .motion-steps li {
+    justify-content: flex-start;
+    padding: 2px 8px;
+    border-width: 2px;
+    font-size: 15px;
+  }
+
+  .motion-message {
+    margin-top: 6px;
+    font-size: 16px;
+  }
+
+  .experience-next {
+    top: 112px;
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    padding: 6px 14px;
+  }
+
+  .experience-next-title {
+    font-size: 20px;
+  }
+
+  .experience-next-title small {
+    font-size: 15px;
   }
 }

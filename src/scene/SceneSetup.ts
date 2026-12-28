@@ -1,21 +1,37 @@
 /**
  * 렌더러, 씬, 조명, 리사이즈.
  *
- * 오브젝트가 12개뿐이라 성능은 여유롭다. 그래서 그림자와 톤매핑을 켠다.
- * 핀 그림자가 있어야 핀이 레인 위에 "서 있는" 것으로 보인다.
+ * 오브젝트가 12개뿐이라 그림자와 톤매핑을 켠다. 핀 그림자가 있어야 핀이 레인
+ * 위에 "서 있는" 것으로 보인다. 부담은 물체 수가 아니라 채울 점의 수에서 오므로,
+ * 큰 화면에서는 점을 줄여 그리고(quality.ts) 멈춘 장면은 다시 그리지 않는다.
  */
 
 import * as THREE from 'three';
 import { LANE } from '../config';
+import { pixelRatioFor, type ScreenInfo } from './quality';
+import { SceneWatch } from './SceneWatch';
+
+/**
+ * 멈춘 장면도 이만큼마다 한 번은 그린다 (ms). 절전에서 깨어나거나 가려졌던 창이
+ * 돌아오면 브라우저가 그림을 잃어버린 채일 수 있다.
+ */
+const REDRAW_MS = 500;
 
 export class SceneSetup {
   readonly renderer: THREE.WebGLRenderer;
   readonly scene: THREE.Scene;
   readonly camera: THREE.PerspectiveCamera;
 
-  private readonly onResize: () => void;
+  /** 창이 지금 떠 있는 화면. 노트북 화면과 TV를 가리는 이름 */
+  screen = '';
 
-  constructor(container: HTMLElement) {
+  private readonly onResize: () => void;
+  private readonly watch = new SceneWatch();
+  private lastDrawn = -Infinity;
+  private dpr = 0;
+  private detail: number | null = 0;
+
+  constructor(private readonly container: HTMLElement) {
     this.renderer = new THREE.WebGLRenderer({
       antialias: true,
       // 투명하게 그려 뒤에 깔린 테마 영상(Backdrop.ts)이 비쳐 보이게 한다
@@ -23,9 +39,8 @@ export class SceneSetup {
       powerPreference: 'high-performance',
     });
     this.renderer.setClearAlpha(0);
-    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
     this.renderer.shadowMap.enabled = true;
-    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.renderer.shadowMap.type = THREE.PCFShadowMap;
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
     this.renderer.toneMappingExposure = 1.05;
     this.renderer.domElement.style.display = 'block';
@@ -43,9 +58,9 @@ export class SceneSetup {
 
     this.addLights();
 
-    this.onResize = () => this.resize(container);
+    this.onResize = () => this.resize();
     window.addEventListener('resize', this.onResize);
-    this.resize(container);
+    this.resize();
   }
 
   private addLights(): void {
@@ -58,7 +73,7 @@ export class SceneSetup {
     key.position.set(1.6, 4.2, LANE.headPinZ - 2.2);
     key.target.position.set(0, 0, LANE.headPinZ + 0.4);
     key.castShadow = true;
-    key.shadow.mapSize.set(2048, 2048);
+    key.shadow.mapSize.set(1024, 1024);
     key.shadow.camera.near = 0.5;
     key.shadow.camera.far = 14;
     // 그림자 카메라를 핀덱 주변으로 좁혀 해상도를 아낀다
@@ -81,9 +96,19 @@ export class SceneSetup {
     this.scene.add(mid);
   }
 
-  private resize(container: HTMLElement): void {
-    const w = container.clientWidth || window.innerWidth;
-    const h = container.clientHeight || window.innerHeight;
+  /** 얼마나 촘촘하게 그릴지 바꾼다 (pixelRatioFor의 step) */
+  setDetail(step: number | null): void {
+    if (step === this.detail) return;
+    this.detail = step;
+    this.resize();
+  }
+
+  private resize(): void {
+    const w = this.container.clientWidth || window.innerWidth;
+    const h = this.container.clientHeight || window.innerHeight;
+    this.dpr = window.devicePixelRatio;
+    this.screen = `${window.screen.width}x${window.screen.height}@${this.dpr.toFixed(2)}`;
+    this.renderer.setPixelRatio(pixelRatioFor(w, h, this.dpr, this.detail));
     // updateStyle을 끄면 캔버스의 CSS 크기가 기기 픽셀 크기로 남아
     // devicePixelRatio 배만큼 커진다. 직접 CSS를 지정하지 않으므로 켜 둔다.
     this.renderer.setSize(w, h);
@@ -95,10 +120,35 @@ export class SceneSetup {
     if (h > w) this.camera.setViewOffset(w, h, 0, Math.round(h * 0.12), w, h);
     else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
+    // 크기를 바꾸면 캔버스가 지워진다. 장면이 멈춰 있어도 곧바로 다시 그리게 한다
+    this.lastDrawn = -Infinity;
   }
 
-  render(): void {
-    this.renderer.render(this.scene, this.camera);
+  /**
+   * 달라진 것이 있으면 그린다.
+   * @returns 앞 장면과 달라졌는가
+   */
+  render(now: number): boolean {
+    // 배율이 다른 화면으로 창을 옮겨도 창 크기(CSS px)가 같으면 resize가 오지 않는다
+    if (window.devicePixelRatio !== this.dpr) this.resize();
+    const changed = this.watch.changed(this.scene, this.camera);
+    if (changed || now - this.lastDrawn > REDRAW_MS) {
+      this.lastDrawn = now;
+      this.renderer.render(this.scene, this.camera);
+    }
+    return changed;
+  }
+
+  /** 창과 3D 그림의 실제 점 수, 그래픽 칩 이름 */
+  get info(): Pick<ScreenInfo, 'window' | 'picture' | 'gpu'> {
+    const canvas = this.renderer.domElement;
+    const gl = this.renderer.getContext();
+    const names = gl.getExtension('WEBGL_debug_renderer_info');
+    return {
+      window: [Math.round(canvas.clientWidth * this.dpr), Math.round(canvas.clientHeight * this.dpr)],
+      picture: [canvas.width, canvas.height],
+      gpu: String(gl.getParameter(names === null ? gl.RENDERER : names.UNMASKED_RENDERER_WEBGL)),
+    };
   }
 
   dispose(): void {

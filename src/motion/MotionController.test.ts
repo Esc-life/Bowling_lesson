@@ -143,6 +143,41 @@ describe('던지기', () => {
   });
 });
 
+describe('인식하는 간격', () => {
+  /** 이 자세를 1초 동안 몇 번 보는가. 추론 한 번에 ms가 걸리는 PC에서 */
+  async function looks(key: '1' | null, ms: number): Promise<number> {
+    let n = 0;
+    classifier.next = () =>
+      new Promise((r) => {
+        n++;
+        setTimeout(() => r(simulatePose(key, 900, 'right')), ms);
+      });
+    await wait(1000);
+    return n;
+  }
+
+  it('기다리는 동안은 1초에 15번만 보고, 준비를 알아본 뒤 스윙은 쉬지 않고 본다', async () => {
+    motion.start();
+    await act([null, 800]);
+    expect(await looks(null, 10)).toBeLessThanOrEqual(16);
+    await act(['1', 1000]);
+    expect(status.phase).toBe('swing');
+    expect(await looks('1', 10)).toBeGreaterThanOrEqual(80);
+  });
+
+  it('느린 PC에서는 기다리는 동안에도 쉬지 않는다', async () => {
+    motion.start();
+    await act([null, 800]);
+    expect(await looks(null, 100)).toBeGreaterThanOrEqual(9);
+  });
+
+  it('설정 창에서 살펴볼 때는 이 PC가 낼 수 있는 만큼 본다', async () => {
+    motion.setMonitor(() => undefined);
+    expect(await looks(null, 10)).toBeGreaterThanOrEqual(80);
+    motion.setMonitor(null);
+  });
+});
+
 describe('인식이 멈췄을 때', () => {
   it('추론이 영영 안 끝나면 알리고, 되살아나면 이어 간다', async () => {
     motion.start();

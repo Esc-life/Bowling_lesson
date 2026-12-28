@@ -28,6 +28,12 @@ import type { ClassScore, PoseFrame } from './types';
 const RECONNECT_MS = 2000;
 /** 추론이 이만큼 거푸 실패하면 그래픽 장치가 멈춘 것이다 (노트북 절전에서 깨어난 뒤 등) */
 const MAX_FAILURES = 5;
+/**
+ * 준비 자세를 기다리는 동안 장면을 보는 간격 (ms). 가만히 선 자세라 1초에 15번이면 된다.
+ * 같은 그래픽 칩을 쓰는 배경이 그만큼 부드럽다. 스윙은 빨라서 쉬지 않고 본다 —
+ * 늘 15번만 보면 1.6배 빠른 스윙을 카메라만으로 알아보는 비율이 96%에서 85%로 떨어진다.
+ */
+const WAITING_FRAME_MS = 1000 / 15;
 /** 추론 하나가 이만큼 지나도 안 끝나면 한 번으로도 멈춘 것으로 본다 (ms) */
 const STUCK_MS = 10_000;
 
@@ -242,8 +248,9 @@ export class MotionController {
       this.handle(this.machine.push(frame));
       this.emitStatus();
     }
-    // 다른 일(렌더링)이 끼어들 틈을 준다
-    return sleep(0);
+    // 적어도 다른 일(렌더링)이 끼어들 틈은 준다
+    const waiting = this.monitor === null && this.machine.phase === 'aim';
+    return sleep(waiting ? Math.max(0, t + WAITING_FRAME_MS - performance.now()) : 0);
   }
 
   /** 영상이 끊겼다. 판정을 물리고, 쓰던 카메라가 돌아왔는지 가끔 열어 본다 */

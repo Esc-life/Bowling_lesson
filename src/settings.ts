@@ -11,6 +11,7 @@
 
 import { DIFFICULTY, type DifficultyName } from './config';
 import { isBackdropTheme, type BackdropThemeId } from './scene/Backdrop';
+import { isQualityMode, type QualityMode } from './scene/quality';
 
 const STORAGE_KEY = 'bowling3d.settings.v2';
 
@@ -26,6 +27,8 @@ export type Settings = {
   soundOn: boolean;
   /** 움직이는 배경 테마 */
   theme: BackdropThemeId;
+  /** 3D를 얼마나 또렷하게 그릴지. 'fast'면 배경도 멈춘다 */
+  quality: QualityMode;
 };
 
 const DEFAULTS: Settings = {
@@ -35,6 +38,7 @@ const DEFAULTS: Settings = {
   showTrajectory: false,
   soundOn: true,
   theme: '01-arcade',
+  quality: 'auto',
 };
 
 function isDifficulty(v: unknown): v is DifficultyName {
@@ -51,6 +55,7 @@ function sanitize(raw: unknown): Settings {
     showTrajectory: o['showTrajectory'] === true,
     soundOn: o['soundOn'] !== false,
     theme: isBackdropTheme(o['theme']) ? o['theme'] : DEFAULTS.theme,
+    quality: isQualityMode(o['quality']) ? o['quality'] : DEFAULTS.quality,
   };
 }
 

@@ -53,6 +53,7 @@ import { TeacherDashboard } from './ui/TeacherDashboard';
 import { TeacherRegister } from './ui/TeacherRegister';
 import { Progress } from './tutorial/Progress';
 import { Scoreboard } from './ui/Scoreboard';
+import { ScreenSetup } from './ui/ScreenSetup';
 import { TutorialUI } from './ui/TutorialUI';
 import type { AreaId } from './tutorial/types';
 
@@ -82,7 +83,11 @@ async function main(): Promise<void> {
 
   // 움직이는 테마 배경 — 3D 엔진보다 먼저 깔아 로딩 화면부터 보이게 한다
   const backdrop = new Backdrop(must('app'), settings.value.theme);
-  settings.subscribe((s) => backdrop.setTheme(s.theme));
+  backdrop.setStill(settings.value.quality === 'fast');
+  settings.subscribe((s) => {
+    backdrop.setTheme(s.theme);
+    backdrop.setStill(s.quality === 'fast');
+  });
 
   // ?player=이름 으로 선택 화면을 건너뛴다 (수업 시연용).
   // 게임보다 먼저 골라야 튜토리얼이 그 사람의 진도로 열린다.
@@ -147,6 +152,8 @@ async function main(): Promise<void> {
 
   const themePicker = new ThemePicker();
   ui.appendChild(themePicker.element);
+  const screenSetup = new ScreenSetup(() => game.screenInfo);
+  ui.appendChild(screenSetup.element);
   // 창 목록(☰) — 첫 화면·배경·동작 인식 설정 같은 창을 한곳에서 연다.
   // 여기서 연 창은 "← 뒤로"로 이 목록에 돌아온다.
   const windowMenu = new WindowMenu(
@@ -162,6 +169,7 @@ async function main(): Promise<void> {
       }
       items.push(
         { id: 'theme', icon: '🎨', name: '배경 고르기', desc: '볼링장 뒤 움직이는 배경을 바꿔요' },
+        { id: 'screen', icon: '🖥️', name: '화면 설정', desc: '큰 화면에서 공이 끊겨 보일 때' },
         { id: 'motion', icon: '📷', name: '동작 인식 설정', desc: '카메라 · 모델 · 감도 맞추기 (선생님용)' },
       );
       return items;
@@ -169,6 +177,7 @@ async function main(): Promise<void> {
     (id) => {
       if (id === 'start') modalNav.open(modeSelect, true);
       else if (id === 'theme') modalNav.open(themePicker, true);
+      else if (id === 'screen') modalNav.open(screenSetup, true);
       else if (id === 'motion') modalNav.open(motionSetup, true);
       else if (id === 'player') modalNav.open(picker, true);
       else if (id === 'home') {

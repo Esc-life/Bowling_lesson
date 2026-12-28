@@ -28,7 +28,9 @@
   --ink: var(--ink-hud);
   --ink-dim: var(--ink-hud-dim);
 
-  --panel: rgba(255, 251, 255, 0.86);
+  /* 뒤가 살짝만 비친다. 흐림 효과(backdrop-filter)는 쓰지 않는다 — 배경이 늘 움직여서
+     매 장면 다시 흐려야 하고, 4K TV에서는 그것만으로 학교 노트북이 버거워한다 */
+  --panel: rgba(255, 251, 255, 0.93);
   --panel-solid: #fffbff;
   --panel-edge: #ffffff;
   --paper: #fff8ee;
@@ -606,7 +608,6 @@ button:disabled {
   display: grid;
   place-items: center;
   background: rgba(6, 9, 14, 0.82);
-  backdrop-filter: blur(6px);
   z-index: 20;
   pointer-events: auto;
   padding: 20px;
@@ -2081,12 +2082,11 @@ button:disabled {
 }
 
 #loading {
-  background: rgba(42, 31, 92, 0.55);
+  background: rgba(42, 31, 92, 0.65);
   color: #fff;
   font-family: var(--font-display);
   font-size: 24px;
   text-shadow: 0 3px 0 rgba(58, 30, 130, 0.5);
-  backdrop-filter: blur(4px);
 }
 
 /* ---- 버튼: 말랑한 젤리 블록 ---- */
@@ -2197,8 +2197,6 @@ button:focus-visible {
   background: var(--panel);
   border: 3px solid var(--panel-edge);
   box-shadow: var(--toy-shadow-sm);
-  -webkit-backdrop-filter: blur(10px) saturate(1.2);
-  backdrop-filter: blur(10px) saturate(1.2);
 }
 
 .frame-label {
@@ -2345,9 +2343,7 @@ input[type='range'] {
 
 /* ---- 오버레이와 패널(모달) ---- */
 .overlay {
-  background: radial-gradient(ellipse at 50% 40%, rgba(120, 90, 220, 0.25), rgba(42, 25, 100, 0.55));
-  -webkit-backdrop-filter: blur(8px);
-  backdrop-filter: blur(8px);
+  background: radial-gradient(ellipse at 50% 40%, rgba(88, 64, 180, 0.72), rgba(42, 25, 100, 0.86));
 }
 
 .overlay .panel {
@@ -3818,4 +3814,46 @@ button:disabled {
   .experience-next-title small {
     font-size: 15px;
   }
+}
+
+/* ================================================================
+ * 화면 설정 — 큰 화면에서 공이 끊겨 보일 때
+ * ================================================================ */
+
+.play-btn.is-on {
+  border-color: var(--ball-blue);
+  background: #eef0ff;
+}
+
+.screen-advice {
+  margin: 0 0 14px;
+  padding: 12px 16px;
+  border: 3px solid var(--lane-gold);
+  border-radius: var(--radius-sm);
+  background: #fff4d6;
+  font-weight: 700;
+  line-height: 1.55;
+  text-align: start;
+  word-break: keep-all;
+}
+
+.screen-facts {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 6px 16px;
+  margin: 0;
+  padding: 14px 18px;
+  border: 3px solid var(--lilac-soft);
+  border-radius: var(--radius-sm);
+  background: #fff;
+  text-align: start;
+}
+
+.screen-facts dt {
+  color: var(--ink-paper-dim);
+}
+
+.screen-facts dd {
+  margin: 0;
+  font-weight: 700;
 }

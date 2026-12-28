@@ -22,6 +22,7 @@ import { Ball } from '../scene/Ball';
 import { CameraRig } from '../scene/CameraRig';
 import { Lane } from '../scene/Lane';
 import { Pins } from '../scene/Pin';
+import { RenderQuality, type ScreenInfo } from '../scene/quality';
 import { SceneSetup } from '../scene/SceneSetup';
 import { Trajectory } from '../scene/Trajectory';
 import { settings } from '../settings';
@@ -64,6 +65,7 @@ export class Game {
   private readonly pins: Pins;
   private readonly ball: Ball;
   private readonly camera: CameraRig;
+  private readonly quality: RenderQuality;
   private readonly aimGuide: AimGuide;
   private readonly trajectory: Trajectory;
   private readonly watcher = new SettleWatcher();
@@ -76,6 +78,8 @@ export class Game {
   private rafHandle = 0;
   private timeScale = 1;
   private paused = false;
+  /** 앞 장면에서 굴러가는 공을 새로 그렸는가 — 이 PC가 버거워하는지는 그때만 잰다 */
+  private drewRolling = false;
 
   /** 헤드핀 Z를 지나는 순간의 공 x — 포켓 판정에 쓴다 */
   private ballXAtHeadPin: number | null = null;
@@ -119,6 +123,7 @@ export class Game {
     this.scene.scene.add(this.trajectory.group);
 
     this.camera = new CameraRig(this.scene.camera);
+    this.quality = new RenderQuality(this.scene);
 
     this.input = new DragInput(this.scene.renderer.domElement);
     this.input.difficulty = settings.value.difficulty;
@@ -199,6 +204,13 @@ export class Game {
     this.pins.setNumbersVisible(s.showPinNumbers);
     this.lane.setOilZoneVisible(s.showOilZone);
     this.trajectory.setVisible(s.showTrajectory);
+    this.quality.setMode(s.quality);
+  }
+
+  /** 화면 설정 창에 보일 지금 상태 */
+  get screenInfo(): ScreenInfo {
+    const { refreshHz, rollingFps } = this.quality;
+    return { ...this.scene.info, refreshHz, rollingFps };
   }
 
   setObserveState(state: { timeScale: number; paused: boolean }): void {
@@ -378,7 +390,7 @@ export class Game {
       if (!this.running) return;
       const dt = Math.min((now - this.lastTime) / 1000, 0.1);
       this.lastTime = now;
-      this.tick(dt);
+      this.tick(dt, now);
       this.rafHandle = requestAnimationFrame(loop);
     };
     this.rafHandle = requestAnimationFrame(loop);
@@ -389,7 +401,7 @@ export class Game {
     cancelAnimationFrame(this.rafHandle);
   }
 
-  private tick(realDt: number): void {
+  private tick(realDt: number, now: number): void {
     const scale = this.paused ? 0 : this.timeScale;
     const steps = this.physics.advance(realDt, scale);
     // 물리가 실제로 흐른 시간. 슬로모션이면 실제 시간보다 느리게 흐른다.
@@ -399,7 +411,10 @@ export class Game {
     this.recordHeadPinCrossing();
 
     if (physicsDt > 0) {
-      this.trajectory.sample(physicsDt, this.ballVec.x, this.ballVec.y, this.ballVec.z);
+      // 다음 공을 기다릴 때도 적으면 핀에서 출발선으로 돌아오는 선이 그어진다
+      if (this.machine.phase !== 'aiming') {
+        this.trajectory.sample(physicsDt, this.ballVec.x, this.ballVec.y, this.ballVec.z);
+      }
       this.updatePinHitSounds();
       this.updateRollSound();
       this.updateThrowProgress(physicsDt);
@@ -407,7 +422,9 @@ export class Game {
 
     this.camera.autoMode(this.ballVec.z, this.machine.phase !== 'aiming');
     this.camera.update(realDt, this.ballVec);
-    this.scene.render();
+    this.quality.frame(now, this.drewRolling);
+    const phase = this.machine.phase;
+    this.drewRolling = this.scene.render(now) && (phase === 'thrown' || phase === 'settling');
   }
 
   private updateThrowProgress(physicsDt: number): void {

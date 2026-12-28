@@ -6,7 +6,7 @@
  * 영상을 고르고, 화면을 꽉 채운다(가장자리는 비율에 따라 조금 잘린다).
  *
  *  - 영상이 내려오는 동안에는 같은 장면의 정지 이미지(poster)를 보여 준다.
- *  - 기기에서 '동작 줄이기'를 켰으면 영상 없이 정지 이미지만 쓴다.
+ *  - 기기에서 '동작 줄이기'를 켰거나 화면 설정이 '가볍게'면 영상 없이 정지 이미지만 쓴다.
  *  - 탭이 가려지면 멈춘다(교실 PC 배터리·발열).
  *  - 모바일이 자동 재생을 막으면 정지 이미지로 남고, 첫 터치 때 다시 재생한다.
  *
@@ -83,6 +83,7 @@ export function backdropUrl(orientation: Orientation, kind: 'mp4' | 'posters', t
 export class Backdrop {
   readonly element: HTMLVideoElement;
   private theme: BackdropThemeId;
+  private still = false;
   private key = '';
   private readonly motion = matchMedia('(prefers-reduced-motion: reduce)');
   private readonly observer: ResizeObserver;
@@ -122,6 +123,17 @@ export class Backdrop {
     this.refresh();
   }
 
+  /** 영상을 틀지 않고 정지 이미지만 보인다 */
+  setStill(still: boolean): void {
+    if (still === this.still) return;
+    this.still = still;
+    this.onMotionChange();
+  }
+
+  private get wantsStill(): boolean {
+    return this.still || this.motion.matches;
+  }
+
   private get orientation(): Orientation {
     return this.host.clientHeight > this.host.clientWidth ? 'portrait' : 'landscape';
   }
@@ -136,7 +148,7 @@ export class Backdrop {
     const v = this.element;
     v.pause();
     v.poster = backdropUrl(o, 'posters', this.theme);
-    if (this.motion.matches) {
+    if (this.wantsStill) {
       // 정지 이미지만 — src를 비워 영상을 받지도 않는다
       this.loadSeq++;
       v.removeAttribute('src');
@@ -180,7 +192,7 @@ export class Backdrop {
     idle(() => void run());
   }
 
-  /** '동작 줄이기'를 켜고 끄면 정지 이미지 ↔ 영상을 다시 고른다 */
+  /** 움직임을 켜고 끄면 정지 이미지 ↔ 영상을 다시 고른다 */
   private readonly onMotionChange = (): void => {
     this.key = '';
     this.refresh();
@@ -188,7 +200,7 @@ export class Backdrop {
 
   private readonly sync = (): void => {
     const v = this.element;
-    if (this.motion.matches) {
+    if (this.wantsStill) {
       if (v.getAttribute('src') !== null) {
         this.key = '';
         this.refresh();
